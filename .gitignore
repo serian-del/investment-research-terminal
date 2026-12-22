@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+.venv/
+.env
+*.egg-info/
+.pytest_cache/
+# local data: portfolio, database, backups and reports never go to git
+/data/
+/var/
+*.db
+*.sqlite
+
+# Your own holdings and statements: never commit
+/portfolio/
+var/

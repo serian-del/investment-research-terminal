@@ -1,0 +1,8 @@
+ticker,isin,name,area,us_pct,ocf_pct,source,as_of
+XMWX.L,IE0006WW1TQ4,Xtrackers MSCI World ex USA UCITS ETF 1C,World ex US,0,0.15,justETF factsheet,2026-12
+VERG.L,IE00BK5BQY34,Vanguard FTSE Developed Europe ex UK UCITS ETF (Acc),Europe ex UK,0,0.10,justETF factsheet,2026-12
+VJPB.L,IE00BFMXYX26,Vanguard FTSE Japan UCITS ETF (Acc),Japan,0,0.10,justETF factsheet,2026-12
+VFEG.L,IE00BK5BR733,Vanguard FTSE Emerging Markets UCITS ETF (Acc),Emerging markets,0,0.17,justETF factsheet,2026-12
+VDPG.L,IE00BK5BQZ41,Vanguard FTSE Developed Asia Pacific ex Japan UCITS ETF (Acc),Asia Pacific ex Japan,0,0.15,justETF factsheet,2026-12
+VUKG.L,IE00BFMXYP42,Vanguard FTSE 100 UCITS ETF (Acc),UK large companies,0,0.09,justETF factsheet,2026-12
+VMIG.L,IE00BFMXVQ44,Vanguard FTSE 250 UCITS ETF (Acc),UK mid-sized companies,0,0.10,justETF factsheet,2026-12

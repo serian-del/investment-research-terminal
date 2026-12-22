@@ -1,0 +1,48 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "invterm"
+version = "0.1.0"
+description = "Personal investment research terminal (research and decision support only; never executes trades)"
+requires-python = ">=3.11"
+dependencies = [
+    "pandas>=2.2",
+    "numpy>=1.26",
+    "scipy>=1.11",
+    "sqlalchemy>=2.0",
+    "pydantic>=2.6",
+    "pydantic-settings>=2.2",
+    "python-dotenv>=1.0",
+    "requests>=2.31",
+    "yfinance>=0.2.50",
+    "openpyxl>=3.1",
+    "streamlit>=1.68",
+    "plotly>=5.20",
+    "typer>=0.12",
+    "anthropic>=2.0",  # the optional AI advisor <ASK>; unused until you add your own API key
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+ocr = ["pytesseract>=0.3", "Pillow>=10"]
+mac = [
+    "pyobjc-framework-Cocoa>=10; sys_platform == 'darwin'",
+    "pyobjc-framework-WebKit>=10; sys_platform == 'darwin'",
+    "pywebview>=5.3",
+]
+
+[project.scripts]
+invterm = "invterm.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["invterm*"]
+
+[tool.setuptools.package-data]
+invterm = ["data/*.csv"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["live: needs network access to market data providers"]
+addopts = "-m 'not live'"

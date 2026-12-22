@@ -1,0 +1,58 @@
+name,kind,lat,lon,moves,note
+Strait of Hormuz,Chokepoint,26.57,56.25,BZ=F,About a fifth of the world's oil and much of Qatar's LNG passes here
+Suez Canal,Chokepoint,30.45,32.35,BZ=F,Shortest sea route between Asia and Europe
+Bab-el-Mandeb,Chokepoint,12.58,43.33,BZ=F,Southern gate of the Red Sea; attacks here send ships round Africa
+Strait of Malacca,Chokepoint,2.50,101.50,BZ=F,Main route for Gulf oil to China and Japan
+Panama Canal,Chokepoint,9.08,-79.68,NG=F,US Gulf gas and grain to Asia; drought limits crossings
+Bosporus,Chokepoint,41.10,29.07,ZW=F,Black Sea oil and grain to the world
+Danish Straits,Chokepoint,55.70,11.00,BZ=F,Baltic oil exports to the Atlantic
+Cape of Good Hope,Chokepoint,-34.36,18.47,BZ=F,The long way round when the Red Sea is unsafe
+Strait of Gibraltar,Chokepoint,35.95,-5.60,,Atlantic gate of the Mediterranean
+Dover Strait,Chokepoint,51.00,1.50,,Busiest shipping lane in the world
+Taiwan Strait,Chokepoint,24.50,119.50,TSM,Chips and container traffic between north Asia and the world
+Ras Tanura,Oil port,26.64,50.16,BZ=F,Saudi Arabia's largest crude export terminal
+Kharg Island,Oil port,29.23,50.32,BZ=F,Most of Iran's crude exports
+Basra Oil Terminal,Oil port,29.68,48.82,BZ=F,Iraq's main export point
+Fujairah,Oil port,25.17,56.36,BZ=F,Storage and bunkering hub outside the Strait of Hormuz
+Yanbu,Oil port,24.09,38.06,BZ=F,Saudi Red Sea outlet that bypasses Hormuz
+Ceyhan,Oil port,36.88,35.93,BZ=F,Mediterranean end of the Iraq and Azerbaijan pipelines
+Novorossiysk,Oil port,44.72,37.78,BZ=F,Russian and Kazakh crude on the Black Sea
+Primorsk,Oil port,60.35,28.67,BZ=F,Russia's main Baltic crude port
+Ust-Luga,Oil port,59.68,28.40,BZ=F,Russian Baltic crude and products
+Rotterdam,Oil port,51.95,4.14,BZ=F,Europe's largest port and oil trading hub
+Houston Ship Channel,Oil port,29.73,-95.27,CL=F,Centre of US crude and product exports
+Corpus Christi,Oil port,27.81,-97.40,CL=F,Largest US crude export port
+LOOP,Oil port,28.88,-90.03,CL=F,Only US port that can fully load the largest tankers
+Cushing,Oil storage,35.98,-96.77,CL=F,Delivery point for WTI futures; its stock levels move the price
+Singapore,Oil port,1.26,103.75,BZ=F,Asia's oil trading and bunkering hub
+Sullom Voe,Oil port,60.46,-1.28,BZ=F,North Sea crude terminal in Shetland
+Ras Laffan,LNG terminal,25.92,51.55,TTF=F,Qatar's LNG export complex
+Sabine Pass,LNG terminal,29.73,-93.87,NG=F,Largest US LNG export plant
+Gladstone,LNG terminal,-23.85,151.25,TTF=F,Queensland's LNG export plants
+Sabetta (Yamal),LNG terminal,71.27,72.07,TTF=F,Russian Arctic LNG
+Isle of Grain,LNG terminal,51.44,0.71,TTF=F,Largest LNG import terminal in Europe
+Milford Haven,LNG terminal,51.70,-5.05,TTF=F,UK LNG imports (South Hook and Dragon)
+Zeebrugge,LNG terminal,51.33,3.20,TTF=F,Belgian LNG imports and the UK gas link
+Jamnagar,Refinery,22.35,69.87,BZ=F,The world's largest refinery
+Port Arthur,Refinery,29.87,-93.95,RB=F,Largest refinery in the United States
+Baytown,Refinery,29.74,-95.01,RB=F,Large US Gulf refinery
+Ruwais,Refinery,24.11,52.73,BZ=F,Abu Dhabi's main refinery
+Ulsan,Refinery,35.50,129.36,BZ=F,South Korea's largest refining complex
+Jurong Island,Refinery,1.27,103.70,BZ=F,Singapore's refining and chemicals hub
+Pernis,Refinery,51.88,4.39,BZ=F,Largest refinery in Europe
+Fawley,Refinery,50.83,-1.36,BZ=F,Largest refinery in the UK
+Escondida,Mine,-24.27,-69.07,HG=F,The world's largest copper mine
+Grasberg,Mine,-4.06,137.11,HG=F,Copper and gold in Papua
+Carajas,Mine,-6.07,-50.17,RIO,The world's largest iron ore mine
+Port Hedland,Bulk port,-20.31,118.58,RIO,Most of Australia's iron ore leaves from here
+Newcastle (NSW),Bulk port,-32.92,151.78,,The world's largest coal export port
+Richards Bay,Bulk port,-28.80,32.05,,South African coal exports
+Santos,Bulk port,-23.96,-46.30,ZS=F,Brazilian soybeans and sugar
+Rosario,Bulk port,-32.95,-60.63,ZS=F,Argentine grain and soy
+New Orleans,Bulk port,29.95,-90.06,ZC=F,US grain exports down the Mississippi
+Odesa,Bulk port,46.49,30.74,ZW=F,Ukrainian wheat and corn
+Shanghai (Yangshan),Container port,30.63,122.07,,The world's busiest container port
+Ningbo-Zhoushan,Container port,29.87,121.85,,Largest port by cargo tonnage
+Los Angeles / Long Beach,Container port,33.74,-118.25,,Main gateway for Asian goods into the US
+Jebel Ali,Container port,25.01,55.06,,Largest port in the Middle East
+Felixstowe,Container port,51.96,1.32,,The UK's largest container port

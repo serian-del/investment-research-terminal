@@ -1,0 +1,9 @@
+Symbol,Company,Quantity,Average Price,Currency,Market Value,Current Price
+AAPL,Apple Inc,10,$150.00,USD,"$1,900.00",190.00
+VOD.L,Vodafone,1000,7500,GBP,,
+SAP.DE,SAP SE,5,"120,50",USD,,
+AAPL,Apple Inc,3,160,USD,,
+INVALID,Not Real,5,10,USD,,
+TSLA,Tesla,0,200,USD,,
+,Missing ticker,5,10,USD,,
+MSFT,Microsoft,4,,USD,"$1,000.00",400.00

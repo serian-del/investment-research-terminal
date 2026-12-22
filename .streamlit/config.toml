@@ -1,0 +1,31 @@
+[theme]
+base = "dark"
+primaryColor = "#FFA028"
+backgroundColor = "#1C1E22"
+secondaryBackgroundColor = "#26292F"
+textColor = "#ECEAE6"
+font = "sans-serif"
+headingFont = "'SF Mono', SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace"
+codeFont = "'SF Mono', SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace"
+baseFontSize = 15
+baseRadius = "small"
+borderColor = "#3A3D44"
+dataframeBorderColor = "#34373D"
+dataframeHeaderBackgroundColor = "#2E2A22"
+dataframeHeaderTextColor = "#FFB547"
+linkColor = "#FFB547"
+greenColor = "#3DDC84"
+redColor = "#FF5C5C"
+chartCategoricalColors = ["#FFA028", "#4FB3FF", "#3DDC84", "#C792EA", "#FF5C5C", "#7FDBCA", "#F78C6C", "#B0B7C3"]
+
+[theme.sidebar]
+backgroundColor = "#16181B"
+secondaryBackgroundColor = "#202328"
+
+[server]
+headless = true
+address = "127.0.0.1"   # local only: never exposed to the network
+maxUploadSize = 25       # MB: statements and screenshots are small; refuse anything huge
+
+[browser]
+gatherUsageStats = false
