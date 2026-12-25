@@ -430,6 +430,11 @@ class DataService:
                 # later providers fill gaps; an OFFICIAL source overrides statement lines
                 for k, v in f.annual.items():
                     cur = merged.annual.get(k)
+                    if (k == "cash" and cur and v and f.provenance.source == "sec_edgar"
+                            and cur[0][0] >= _minus_days(v[0][0], 45)):
+                        # the SEC tag is bank cash only; Yahoo's line also counts short-term investments, which is
+                        # where NVIDIA and others keep most of it. Net debt needs the whole amount.
+                        continue
                     # an official source wins only if its series is at least as recent as what we have
                     newer_or_same = not cur or not v or v[0][0] >= _minus_days(cur[0][0], 45)
                     if cur is None or (f.provenance.reliability == Reliability.OFFICIAL and newer_or_same):

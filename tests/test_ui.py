@@ -153,7 +153,7 @@ def test_menu_order_and_what_is_left_out():
 
     assert menu("Find") == ["MKT", "HMAP", "NEWS", "CAL", "BEAT", "SCRN", "IDEA", "PICK"]
     assert menu("World") == ["ECO", "FXC", "NRG", "BMAP"]
-    assert menu("Decide") == ["DES", "ASK", "RES", "DS", "LT", "WL", "THES", "CALC"]
+    assert menu("Decide") == ["DES", "ASK", "DCF", "RES", "DS", "LT", "WL", "THES", "CALC"]
     assert menu("Trade") == ["SWNG", "TRAD", "ARB"]
     assert menu("Grow") == ["OVER", "PERF", "RISK", "PLAN", "TAX"]
     assert menu("System") == ["HOLD", "SET"] and menu("System", onboarded=False) == ["HOLD", "SET", "ONB"]

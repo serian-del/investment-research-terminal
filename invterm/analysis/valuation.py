@@ -1,10 +1,15 @@
 """Intrinsic value estimates: DCF, residual-income (for financials) and
 comparable multiples. Every output carries its assumptions. These are model
 estimates, not verified market values.
+
+The DCF values the whole business first and the shares second. Cash flow is taken before interest, so it
+belongs to lenders and shareholders together; it is discounted at the blended cost of both (WACC); net debt
+is then subtracted once to leave what belongs to shareholders. Reported free cash flow is after interest, so
+subtracting debt from a value built on it would charge the company for its debt twice.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 
@@ -14,7 +19,10 @@ RISK_FREE = {"USD": 0.0425, "GBP": 0.0450, "EUR": 0.0275, "CHF": 0.0100, "SEK": 
              "NOK": 0.0375, "CAD": 0.0325, "AUD": 0.0425, "JPY": 0.0125, "HKD": 0.0400}
 TERMINAL_GROWTH = {"USD": 0.025, "GBP": 0.02, "EUR": 0.02}
 EQUITY_RISK_PREMIUM = 0.05
-DISCOUNT_FLOOR, DISCOUNT_CAP = 0.07, 0.14
+DISCOUNT_FLOOR, DISCOUNT_CAP = 0.07, 0.14   # limits on the cost of equity
+WACC_FLOOR = 0.06                           # the blended rate can sit below the cost of equity, but not below this
+DEBT_SPREAD = 0.015                         # over the government yield, when the interest bill is not reported
+COST_OF_DEBT_CAP = 0.12
 
 
 @dataclass
@@ -28,6 +36,96 @@ class ValuationResult:
     applicable: bool = True
 
 
+@dataclass(frozen=True)
+class DcfInputs:
+    """Every number the DCF uses. Money is in the reporting currency; rates are fractions (0.05 = 5%)."""
+    fcf_reported: float             # free cash flow as reported, after interest
+    interest_paid: float
+    interest_earned: float
+    tax_rate: float
+    growth: float                   # first forecast year; fades in a straight line toward terminal_growth
+    years: int
+    terminal_growth: float
+    risk_free: float
+    beta: float
+    equity_premium: float
+    cost_of_debt: float             # before tax
+    debt_weight: float              # debt / (debt + market value of the shares)
+    debt: float
+    cash: float
+    shares: float
+    fx: float = 1.0                 # reporting currency -> trading currency
+    currency: str = ""              # reporting currency
+    discount_override: float | None = None
+
+    @property
+    def fcf(self) -> float:
+        """Cash flow before interest: add back the after-tax interest bill, take out after-tax interest income
+        (the cash that earned it is added separately)."""
+        return self.fcf_reported + (self.interest_paid - self.interest_earned) * (1 - self.tax_rate)
+
+    @property
+    def cost_of_equity_formula(self) -> float:
+        return self.risk_free + self.beta * self.equity_premium
+
+    @property
+    def cost_of_equity(self) -> float:
+        return min(max(self.cost_of_equity_formula, DISCOUNT_FLOOR), DISCOUNT_CAP)
+
+    @property
+    def wacc_formula(self) -> float:
+        return (self.cost_of_equity * (1 - self.debt_weight)
+                + self.cost_of_debt * (1 - self.tax_rate) * self.debt_weight)
+
+    @property
+    def discount_rate(self) -> float:
+        return self.discount_override if self.discount_override is not None else max(self.wacc_formula, WACC_FLOOR)
+
+    @property
+    def terminal_growth_used(self) -> float:
+        """Kept at least 3 points under the discount rate: closer than that and the final value explodes."""
+        return min(self.terminal_growth, self.discount_rate - 0.03)
+
+
+@dataclass(frozen=True)
+class DcfSteps:
+    """The DCF worked through in order, so each figure can be shown and checked."""
+    rows: list[dict]                # year, growth, cash_flow, discount_factor, present_value
+    pv_forecast: float
+    terminal_value: float           # at the end of the last forecast year
+    pv_terminal: float
+    enterprise_value: float
+    equity_value: float
+    per_share: float                # trading currency
+
+    @property
+    def terminal_share(self) -> float:
+        return self.pv_terminal / self.enterprise_value
+
+
+def run_dcf(i: DcfInputs) -> DcfSteps:
+    """Cash flows -> value of the business -> less debt, plus cash -> value of the shares -> per share."""
+    r, tg, cash_flow, rows = i.discount_rate, i.terminal_growth_used, i.fcf, []
+    for yr in range(1, i.years + 1):
+        g = i.growth + (tg - i.growth) * (yr - 1) / i.years
+        cash_flow *= 1 + g
+        factor = 1 / (1 + r) ** yr
+        rows.append({"year": yr, "growth": g, "cash_flow": cash_flow, "discount_factor": factor,
+                     "present_value": cash_flow * factor})
+    pv = sum(x["present_value"] for x in rows)
+    tv = cash_flow * (1 + tg) / (r - tg)
+    pv_tv = tv * rows[-1]["discount_factor"]
+    equity = pv + pv_tv - i.debt + i.cash
+    return DcfSteps(rows, pv, tv, pv_tv, pv + pv_tv, equity, equity / i.shares * i.fx)
+
+
+def dcf_scenarios(i: DcfInputs) -> tuple[DcfInputs, DcfInputs]:
+    """(bear, bull): slower growth at a higher rate, faster growth at a lower one, over the same number of years."""
+    r = i.discount_rate
+    return (replace(i, growth=i.growth - 0.05, discount_override=r + 0.01),
+            replace(i, growth=max(i.growth, min(i.growth + 0.04, 0.30)), discount_override=r - 0.01))
+
+
 @dataclass
 class ValuationSummary:
     price: float | None
@@ -39,6 +137,7 @@ class ValuationSummary:
     upside: float | None            # fair_value / price - 1
     margin_of_safety: float | None
     label: str                      # undervalued / fair / overvalued / unknown
+    dcf_inputs: DcfInputs | None = None  # what the DCF was built from, for the page that lets you change it
     disclaimer: str = ("Model estimates based on stated assumptions and historical data. "
                        "Not a verified market value; small changes in inputs change results materially.")
 
@@ -84,46 +183,90 @@ def cost_of_equity(currency: str, beta: float | None) -> tuple[float, dict]:
                "equity_risk_premium": EQUITY_RISK_PREMIUM, "discount_rate": r}
 
 
-def dcf(fm: FundamentalMetrics, shares: float | None, currency_report: str, fx: float = 1.0,
-        growth: float | None = None, discount: float | None = None, years: int | None = None,
-        terminal_growth: float | None = None) -> ValuationResult:
-    v = fm.values
-    if not fm.profile.use_dcf:
-        return ValuationResult("DCF", None, applicable=False,
-                               notes=[f"DCF not used for {fm.profile.key}: {fm.profile.note}"])
+def dcf_inputs(fm: FundamentalMetrics, shares: float | None, currency_report: str, fx: float = 1.0,
+               growth: float | None = None, discount: float | None = None, years: int | None = None,
+               terminal_growth: float | None = None) -> tuple[DcfInputs, dict, list[str]] | str:
+    """The terminal's own inputs with where they came from, or the reason a DCF cannot be done."""
+    v, notes = fm.values, []
     # normalise: 3-year average smooths one-offs (tax payments, working capital swings); cyclicals always
     latest, avg3 = v.get("free_cash_flow"), v.get("fcf_avg_3y")
-    base_fcf = avg3 if (fm.profile.cyclical or latest is None) else (
-        min(latest, avg3 * 1.5) if avg3 and avg3 > 0 and latest > 0 else latest)
-    if base_fcf is None or shares is None or shares <= 0:
-        return ValuationResult("DCF", None, notes=["free cash flow or share count unavailable"])
-    if base_fcf <= 0:
-        return ValuationResult("DCF", None, notes=["free cash flow is negative; DCF not meaningful"])
+    use_avg = fm.profile.cyclical or latest is None
+    reported = avg3 if use_avg else (min(latest, avg3 * 1.5) if avg3 and avg3 > 0 and latest > 0 else latest)
+    if reported is None or shares is None or shares <= 0:
+        return "free cash flow or share count unavailable"
+    _, a = cost_of_equity(currency_report, v.get("beta"))
+    rf, tax = a["risk_free"], v.get("tax_rate", 0.25)
+
+    debt, cash = v.get("total_debt"), v.get("cash")
+    if debt is None or cash is None:  # only the net figure is known, or neither
+        net = v.get("net_debt")
+        if net is None:
+            notes.append("debt or cash not reported: the missing figure is treated as zero")
+            debt, cash = debt or 0.0, cash or 0.0
+        else:
+            debt, cash = max(net, 0.0), max(-net, 0.0)
+    paid = v.get("interest_expense_avg_3y" if use_avg else "interest_expense")
+    earned = v.get("interest_income_avg_3y" if use_avg else "interest_income")
+    if paid is None:
+        kd, kd_source = rf + DEBT_SPREAD, f"government yield + {DEBT_SPREAD:.1%} (interest bill not reported)"
+        paid = debt * kd
+        if debt:
+            notes.append("interest bill not reported for the latest year: estimated from the debt")
+    elif debt > 0:
+        kd = min(max(paid / debt, rf), COST_OF_DEBT_CAP)
+        kd_source = "interest paid / total debt" + ("" if abs(kd - paid / debt) < 1e-9 else
+                                                    f" is {paid / debt:.1%}, held between the government yield and 12%")
+    else:
+        kd, kd_source = rf + DEBT_SPREAD, "no debt"
+    if earned is None:
+        earned = 0.0
+        if cash:
+            notes.append("interest income not reported separately: cash flow may include some")
+    # income on long-term investments, which are not in the cash figure, stays in the cash flow
+    earned = min(earned, cash * (rf + DEBT_SPREAD))
+    mcap = v.get("market_cap")
+    equity_market = mcap / (fx or 1.0) if mcap else None
+    if debt and not equity_market:
+        notes.append("no market value for the shares: discounted at the cost of equity alone")
+    weight = debt / (debt + equity_market) if equity_market else 0.0
+
     if growth is None:
         cands = [x for x in (v.get("revenue_cagr_3y"), v.get("forward_eps_growth")) if x is not None]
         growth = float(np.clip(np.mean(cands), -0.05, 0.25)) if cands else 0.03
     if years is None:  # fast growers fade over 10 years; slower ones over 5
         years = 10 if growth > 0.08 else 5
-    r, a = (discount, {"discount_rate": discount}) if discount else cost_of_equity(currency_report, v.get("beta"))
     tg = terminal_growth if terminal_growth is not None else TERMINAL_GROWTH.get(currency_report, 0.02)
-    tg = min(tg, r - 0.03)
-    pv, fcf = 0.0, base_fcf
-    for yr in range(1, years + 1):
-        g = growth + (tg - growth) * (yr - 1) / years  # linear fade toward terminal growth
-        fcf *= 1 + g
-        pv += fcf / (1 + r) ** yr
-    tv = fcf * (1 + tg) / (r - tg)
-    pv_tv = tv / (1 + r) ** years
-    equity = pv + pv_tv - (v.get("net_debt") or 0.0)
-    per_share = equity / shares * fx
-    a.update({"base_fcf": base_fcf, "base_fcf_basis": "3y average" if (fm.profile.cyclical or latest is None)
-              else "latest year (capped at 1.5x the 3y average)",
-              "stage1_growth": growth, "stage1_years": years, "terminal_growth": tg,
-              "net_debt": v.get("net_debt"), "terminal_value_share": pv_tv / (pv + pv_tv)})
-    notes = []
-    if a["terminal_value_share"] > 0.8:
+    i = DcfInputs(reported, paid, earned, tax, growth, years, tg, rf, a["beta_used"], EQUITY_RISK_PREMIUM, kd, weight,
+                  debt, cash, shares, fx, currency_report, discount or None)
+    if i.fcf <= 0:
+        return "free cash flow is negative; DCF not meaningful"
+    a.update({"base_fcf_basis": "3y average" if use_avg else "latest year (capped at 1.5x the 3y average)",
+              "cost_of_debt_source": kd_source})
+    return i, a, notes
+
+
+def dcf(fm: FundamentalMetrics, shares: float | None, currency_report: str, fx: float = 1.0,
+        growth: float | None = None, discount: float | None = None, years: int | None = None,
+        terminal_growth: float | None = None) -> ValuationResult:
+    if not fm.profile.use_dcf:
+        return ValuationResult("DCF", None, applicable=False,
+                               notes=[f"DCF not used for {fm.profile.key}: {fm.profile.note}"])
+    got = dcf_inputs(fm, shares, currency_report, fx, growth, discount, years, terminal_growth)
+    if isinstance(got, str):
+        return ValuationResult("DCF", None, notes=[got])
+    i, a, notes = got
+    steps = run_dcf(i)
+    bear, bull = (run_dcf(x).per_share for x in dcf_scenarios(i))
+    a.update({"inputs": i, "discount_rate": i.discount_rate, "cost_of_equity": i.cost_of_equity,
+              "cost_of_debt": i.cost_of_debt, "debt_weight": i.debt_weight, "tax_rate": i.tax_rate,
+              "reported_fcf": i.fcf_reported, "base_fcf": i.fcf, "stage1_growth": i.growth, "stage1_years": i.years,
+              "terminal_growth": i.terminal_growth_used, "net_debt": i.debt - i.cash,
+              "terminal_value_share": steps.terminal_share})
+    if steps.terminal_share > 0.8:
         notes.append("over 80% of value comes from the terminal value; highly assumption-sensitive")
-    return ValuationResult("DCF", per_share if per_share > 0 else None, assumptions=a, notes=notes)
+    if steps.per_share <= 0:
+        return ValuationResult("DCF", None, assumptions=a, notes=["debt is larger than the value of the business"] + notes)
+    return ValuationResult("DCF", steps.per_share, bear if bear > 0 else None, bull, assumptions=a, notes=notes)
 
 
 def residual_income(fm: FundamentalMetrics, shares: float | None, currency_report: str, fx: float = 1.0) -> ValuationResult:
@@ -169,22 +312,9 @@ def comparables(fm: FundamentalMetrics, price: float | None, peers: list[dict]) 
 
 def summarise(fm: FundamentalMetrics, price: float | None, currency: str, currency_report: str,
               shares: float | None, fx: float = 1.0, peers: list[dict] | None = None) -> ValuationSummary:
-    methods = []
-    v = fm.values
-    if fm.profile.use_dcf:
-        cands = [x for x in (v.get("revenue_cagr_3y"), v.get("forward_eps_growth")) if x is not None]
-        g = float(np.clip(np.mean(cands), -0.05, 0.25)) if cands else 0.03
-        base = dcf(fm, shares, currency_report, fx, growth=g)
-        if base.value_per_share:
-            r = base.assumptions["discount_rate"]
-            bear = dcf(fm, shares, currency_report, fx, growth=g - 0.05, discount=min(r + 0.01, DISCOUNT_CAP + 0.01))
-            bull = dcf(fm, shares, currency_report, fx, growth=min(g + 0.04, 0.30), discount=max(r - 0.01, DISCOUNT_FLOOR - 0.01))
-            base.low, base.high = bear.value_per_share, bull.value_per_share
-            base.assumptions["bear_case"] = {"growth": g - 0.05, "discount": r + 0.01}
-            base.assumptions["bull_case"] = {"growth": min(g + 0.04, 0.30), "discount": r - 0.01}
-        methods.append(base)
-    else:
-        methods.append(dcf(fm, shares, currency_report, fx))
+    base = dcf(fm, shares, currency_report, fx)
+    methods = [base]
+    inputs = base.assumptions.get("inputs")
     ri = residual_income(fm, shares, currency_report, fx)
     if ri.applicable:
         methods.append(ri)
@@ -199,7 +329,7 @@ def summarise(fm: FundamentalMetrics, price: float | None, currency: str, curren
     mos = (1 - price / fair) if fair and price else None
     if upside is not None and (upside > 1.5 or upside < -0.8):
         label = "model result implausible (check inputs)"
-        return ValuationSummary(price, currency, methods, fair, bear, bull, None, None, label)
+        return ValuationSummary(price, currency, methods, fair, bear, bull, None, None, label, inputs)
     if upside is None:
         label = "unknown"
     elif upside > 0.25:
@@ -210,4 +340,4 @@ def summarise(fm: FundamentalMetrics, price: float | None, currency: str, curren
         label = "fairly valued"
     if len(vals) == 1 and label != "unknown":
         label += " (single method, low confidence)"
-    return ValuationSummary(price, currency, methods, fair, bear, bull, upside, mos, label)
+    return ValuationSummary(price, currency, methods, fair, bear, bull, upside, mos, label, inputs)

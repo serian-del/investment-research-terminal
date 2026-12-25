@@ -123,6 +123,7 @@ invterm/
 | News (`NEWS`) | world headlines, and news and filings for what you hold or watch, with source and verification level. Dates are on the Calendar only |
 | Trade Tracker | actual and hypothetical trades in separate books; stop rules; statistics |
 | Performance Analytics | monthly report card (you against the S&P 500 and the FTSE All-World, month by month, with a verdict and what moved it); time-weighted return vs S&P 500, NASDAQ-100, FTSE 100, MSCI World, FTSE All-World, STOXX 600, all in pounds; risk; trade results |
+| Adjustable Valuation (`DCF`) | the cash-flow valuation of one company, step by step from cash flow to value per share. Change growth, the discount rate, debt or any other assumption and see the result at once; Reset all puts the terminal's own figures back. `AAPL DCF` opens it. Nothing you change is saved or used elsewhere |
 | Research Reports | the 27-point report, chart with levels, category scores, sizing, report history |
 | Calendar (`CAL`) | earnings reports and dividends for what you own on a month grid: dates, analyst expectations, the cash each dividend should bring (only on shares held before the ex-dividend date), yearly dividend income, the ISA year end and your own dates |
 
@@ -139,7 +140,7 @@ any page. The menu runs in this order:
 | Group | Codes, in menu order |
 |---|---|
 | **Find** (what is moving, where to look) | `MKT` markets · `HMAP` heatmaps (US, Europe, themes, US/UK/Europe leaders; day or week) · `NEWS` · `CAL` · `BEAT` earnings beat screen (US companies reporting soon, ranked by beat odds; CLI `invterm beats`) · `SCRN` screener for US, UK and Europe · `IDEA` opportunities · `PICK` weekly pick |
-| **Decide** (one security at a time) | `DES` research page: price, the terminal's verdict, chart, key facts, news · `ASK` AI advisor · `RES` · `LT` · `WL` · `THES` |
+| **Decide** (one security at a time) | `DES` research page: price, the terminal's verdict, chart, key facts, news · `ASK` AI advisor · `DCF` adjustable valuation · `RES` · `LT` · `WL` · `THES` |
 | **Trade** (the swing desk and your record) | `SWNG` · `TRAD` · `ARB` |
 | **Grow** (your own money) | `OVER` my portfolio · `PERF` · `PLAN` (ISA) · `TAX` |
 | **System** (your records and settings) | `HOLD` holdings and import · `SET` |
@@ -165,6 +166,11 @@ Finnhub key is set; otherwise from Yahoo.
 **The verdict on `DES`** is the terminal's own scoring (rules and models over public data), in plain words:
 long-term view, model fair value, chart, and a swing plan shown next to the back-test of the swing rules. Funds
 are never scored as companies.
+
+**How the cash-flow valuation works.** Free cash flow is taken before interest, forecast for 5 or 10 years, and
+discounted at the blended cost of shares and debt (WACC). That gives the value of the whole business. Debt is then
+subtracted and cash added, once, to reach the value of the shares. Banks, insurers and property trusts are valued
+on book value or peer multiples instead.
 
 ### AI advisor (`ASK`) - optional
 
