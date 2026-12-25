@@ -190,6 +190,7 @@ def compute(f: Fundamentals, price: float | None, fx_report_to_trade: float = 1.
     ebit = _vals(f, "ebit") or oi
     tax, pti = _vals(f, "tax_provision"), _vals(f, "pretax_income")
     tax_rate = min(max(tax[0] / pti[0], 0.0), 0.35) if tax and pti and pti[0] > 0 else 0.25
+    v["tax_rate"] = tax_rate
     ic = _vals(f, "invested_capital")
     roic_series = []
     for i in range(min(len(ebit), len(ic))):
@@ -231,6 +232,9 @@ def compute(f: Fundamentals, price: float | None, fx_report_to_trade: float = 1.
     ebitda = _vals(f, "ebitda")
     v["net_debt_to_ebitda"] = _safe_div(v["net_debt"], ebitda[0]) if ebitda and ebitda[0] > 0 and v["net_debt"] is not None else None
     ie = _vals(f, "interest_expense")
+    for name, series in (("interest_expense", ie), ("interest_income", _vals(f, "interest_income"))):
+        v[name] = abs(series[0]) if series else None
+        v[f"{name}_avg_3y"] = float(np.mean([abs(x) for x in series[:3]])) if series else None
     v["interest_coverage"] = _safe_div(ebit[0], abs(ie[0])) if ebit and ie and ie[0] else None
     ca, cl = _vals(f, "current_assets"), _vals(f, "current_liabilities")
     v["current_ratio"] = _safe_div(ca[0], cl[0]) if ca and cl else f.metrics.get("current_ratio")

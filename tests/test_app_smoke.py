@@ -9,7 +9,7 @@ from streamlit.testing.v1 import AppTest
 ROOT = pathlib.Path(__file__).parents[1]
 PAGES = ["terminal", "overview", "portfolio", "screener", "opportunities", "swing", "long_term", "watchlists", "news",
          "trades", "performance", "research", "settings", "onboarding", "planning", "tax", "thesis", "arb", "calendar",
-         "weekly_pick", "launchpad", "heatmap", "des", "ask", "eco", "fxc", "nrg", "bmap", "ds", "calc", "risk"]
+         "weekly_pick", "launchpad", "heatmap", "des", "ask", "eco", "fxc", "nrg", "bmap", "ds", "calc", "risk", "dcf"]
 
 
 @pytest.fixture()

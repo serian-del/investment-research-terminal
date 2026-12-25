@@ -24,6 +24,7 @@ PAGE_CODES: dict[str, tuple[str, str, str]] = {
     # DECIDE: one security at a time
     "DES": ("Security Research", "des", "Decide"),
     "ASK": ("AI Advisor", "ask", "Decide"),
+    "DCF": ("Adjustable Valuation", "dcf", "Decide"),
     "RES": ("Research Reports", "research", "Decide"),
     "DS": ("Filing Search", "ds", "Decide"),
     "LT": ("Long-Term Ideas", "long_term", "Decide"),
@@ -67,7 +68,7 @@ def in_menu(module: str, onboarded: bool = True) -> bool:
 PAGE_ALIASES = {"HOME": "MKT", "LAUNCH": "MKT", "MARKET": "MKT", "HEAT": "HMAP", "HEATMAP": "HMAP",
                 "ISA": "PLAN", "ADVISOR": "ASK", "AI": "ASK", "SWING": "SWNG", "JOURNAL": "TRAD", "SCREEN": "SCRN", "BEATS": "BEAT", "EARNSCRN": "BEAT",
                 "PORTFOLIO": "OVER", "IMPORT": "HOLD", "SETTINGS": "SET", "MAP": "BMAP", "ENERGY": "NRG",
-                "ECON": "ECO", "FILINGS": "DS", "SEARCH": "DS", "CALCULATOR": "CALC", "PRISK": "RISK"}
+                "ECON": "ECO", "FILINGS": "DS", "SEARCH": "DS", "CALCULATOR": "CALC", "VAL": "DCF", "VALUATION": "DCF", "PRISK": "RISK"}
 # Codes that open one view of a page: the Bloomberg name for a function that lives on a shared page here.
 VIEW_CODES: dict[str, tuple[str, str]] = {
     "WIRP": ("ECO", "Rate odds"), "ECFC": ("ECO", "Forecasts"), "WB": ("ECO", "Bond yields"),
@@ -111,6 +112,9 @@ def route(text: str, known: list[str] | None = None) -> dict:
 
         if other not in PAGE_CODES and other not in cmd.FUNCTIONS and is_plausible_ticker(other):
             return {"page": "des", "ticker": cmd.resolve_ticker(other, known)}
+    if len(words) == 2 and "DCF" in words:  # AAPL DCF -> its valuation, with every assumption adjustable
+        other = words[0] if words[1] == "DCF" else words[1]
+        return {"page": "dcf", "ticker": cmd.resolve_ticker(other, known)}
     c = cmd.parse(raw, known)
     if c.error:
         return {"error": c.error}

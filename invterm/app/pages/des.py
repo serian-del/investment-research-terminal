@@ -155,7 +155,7 @@ def render():
                f'<span class="hint">{ {"pre": " · PRE-MARKET", "post": " · AFTER HOURS", "overnight": " · OVERNIGHT"}.get(q.get("session"), "")}</span>'
                f'{ui.fresh_badge(fr)}'
                f'<span class="hint"> {ui.esc(fr.detail)}</span>', unsafe_allow_html=True)
-    b1, b2, b3, b4 = st.columns(4)
+    b1, b2, b5, b3, b4 = st.columns(5)
     if b1.button("All tabs: financials, holders, options, supply chain…", key="des_full", width="stretch"):
         ui.request_open("security", ticker, "Overview")
         st.rerun()
@@ -164,6 +164,9 @@ def render():
         st.session_state["ask_pending"] = (f"What is your view on {ticker} for me right now: buy, hold or avoid, "
                                            "and why?")
         st.switch_page(PAGE_REGISTRY["ask"])
+    if b5.button("Adjust the valuation", key="des_dcf", width="stretch",
+                 help="See the cash-flow valuation step by step and change its assumptions."):
+        st.switch_page(PAGE_REGISTRY["dcf"])
     if b3.button("Full research report", key="des_res", width="stretch"):
         st.session_state["research_ticker"] = ticker
         st.switch_page(PAGE_REGISTRY["research"])

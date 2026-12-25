@@ -26,7 +26,7 @@ Professional tools that answer those questions cost thousands a year. Free websi
 - **Values everything in pounds** using each day's own exchange rate, and tracks profit and loss across both accounts.
 - **Measures performance honestly**: a time-weighted return (so adding money doesn't count as a gain), compared month by month with the S&P 500 and the FTSE All-World, all converted to pounds.
 - **Screens and scores** shares on quality, valuation, growth and price trends, with separate scoring for long-term holdings and short-term trades. Index funds are recognised and not scored like single companies.
-- **Estimates what a company is worth** with a discounted cash flow model (bear, base and bull cases), a residual income model for banks and insurers where cash flow doesn't mean much, and a comparison with similar companies. The discount rate uses the latest official ten-year government bond yield and the share's beta, and the tool warns when most of the value depends on the long-term assumption.
+- **Estimates what a company is worth** with a discounted cash flow model (bear, base and bull cases), a residual income model for banks and insurers where cash flow doesn't mean much, and a comparison with similar companies. The discount rate blends the cost of shares (from the latest official ten-year government bond yield and the share's beta) with the cost of debt. Every assumption can be changed on one page that shows each step from cash flow to value per share, and the tool warns when most of the value depends on the long-term assumption.
 - **Sizes positions** from how much you're prepared to lose if the trade goes wrong, with hard limits per trade, per sector and per country. Funds are looked through to what they hold, so a London-listed S&P 500 tracker counts as American, not British.
 - **Shows risk**: value at risk, correlation between holdings, and concentration.
 - **Keeps a calendar** of earnings and dividends for what you own, with the dividend you should receive and the tax year end.
@@ -55,7 +55,7 @@ The full list is in [docs/AUDIT.md](docs/AUDIT.md).
 
 I built this with Claude as my coding partner. I decided what it should do, which financial methods to use, what the risk limits should be, and the safety rules: no trading, no broker logins, no invented numbers. Claude wrote most of the code. I tested it against my own portfolio and Revolut's own figures, found where they disagreed, and worked out why.
 
-Python, with a Streamlit interface and a SQLite database. About 44,000 lines of code and 545 automated tests.
+Python, with a Streamlit interface and a SQLite database. About 44,000 lines of code and about 700 automated tests.
 
 ## What I learned
 
@@ -66,7 +66,6 @@ Python, with a Streamlit interface and a SQLite database. About 44,000 lines of 
 ## What I'd do next
 
 - Record the exchange rate on the purchase date for holdings entered by hand, so the last open audit item can be closed.
-- Let users change the growth and discount rate assumptions in the valuation and see the value move, instead of three fixed cases.
 - Track how good the scoring actually is: compare past scores with what the share price did next.
 
 ## Running it

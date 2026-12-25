@@ -166,7 +166,7 @@ METRIC_FIELDS = [
 STATEMENT_FIELDS = [
     # income
     "revenue", "gross_profit", "operating_income", "ebit", "ebitda", "net_income", "diluted_eps",
-    "interest_expense", "pretax_income", "tax_provision",
+    "interest_expense", "interest_income", "pretax_income", "tax_provision",
     # balance sheet
     "total_assets", "total_liabilities", "total_equity", "total_debt", "cash", "current_assets",
     "current_liabilities", "invested_capital", "shares_outstanding", "net_debt",

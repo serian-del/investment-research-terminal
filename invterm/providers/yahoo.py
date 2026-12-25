@@ -51,7 +51,8 @@ INCOME_MAP = {
     "Total Revenue": "revenue", "Gross Profit": "gross_profit", "Operating Income": "operating_income",
     "EBIT": "ebit", "EBITDA": "ebitda", "Net Income": "net_income",
     "Net Income Common Stockholders": "net_income", "Diluted EPS": "diluted_eps",
-    "Interest Expense": "interest_expense", "Pretax Income": "pretax_income", "Tax Provision": "tax_provision",
+    "Interest Expense": "interest_expense", "Interest Income": "interest_income",
+    "Pretax Income": "pretax_income", "Tax Provision": "tax_provision",
 }
 BALANCE_MAP = {
     "Total Assets": "total_assets", "Total Liabilities Net Minority Interest": "total_liabilities",
