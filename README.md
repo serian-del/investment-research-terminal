@@ -55,7 +55,7 @@ The full list is in [docs/AUDIT.md](docs/AUDIT.md).
 
 I built this with Claude as my coding partner. I decided what it should do, which financial methods to use, what the risk limits should be, and the safety rules: no trading, no broker logins, no invented numbers. Claude wrote most of the code. I tested it against my own portfolio and Revolut's own figures, found where they disagreed, and worked out why.
 
-Python, with a Streamlit interface and a SQLite database. About 44,000 lines of code and about 700 automated tests.
+Python, with a Streamlit interface and a SQLite database. About 44,000 lines of code and 700 automated tests.
 
 ## What I learned
 
