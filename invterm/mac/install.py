@@ -151,13 +151,13 @@ def build_app_bundle(workdir: Path, logdir: Path, python: str | None = None, des
 def ticker_plist(workdir: Path, logdir: Path, python: str | None = None) -> bytes:
     """launchd agent: start the ticker at login and restart it if it crashes. Choosing Quit from its
     menu ends it cleanly, and then it stays closed until the next login."""
-    env = {k: v for k, v in os.environ.items() if k.startswith("INVTERM_") and "KEY" not in k and "TOKEN" not in k}
-    env["PATH"] = os.environ.get("PATH", "/usr/bin:/bin")  # keys stay in .env, never in the plist
+    from invterm.config import service_env
+
     return plistlib.dumps({
         "Label": TICKER_LABEL,
         "ProgramArguments": [python or sys.executable, "-m", "invterm.mac.ticker", "--login"],
         "WorkingDirectory": str(workdir),
-        "EnvironmentVariables": env,
+        "EnvironmentVariables": service_env(),  # keys stay in .env, never in the plist
         "RunAtLoad": True,
         "KeepAlive": {"SuccessfulExit": False},
         "ThrottleInterval": 20,

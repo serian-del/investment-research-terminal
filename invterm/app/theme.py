@@ -48,6 +48,25 @@ def esc(x) -> str:
     return html.escape("" if x is None else str(x))
 
 
+def no_images(text) -> str:
+    """Markdown from outside the app (headlines, the advisor's answers) with pictures turned into plain links.
+    A picture loads by itself, so its address could carry private text out without anyone clicking."""
+    return ("" if text is None else str(text)).replace("![", "[")
+
+
+def no_images_stream(chunks):
+    """`no_images` for text that arrives in pieces: a "!" at the end of one waits to see what follows it."""
+    held = ""
+    for c in chunks:
+        c = held + c
+        held = "!" if c.endswith("!") else ""
+        c = no_images(c[:-1] if held else c)
+        if c:
+            yield c
+    if held:
+        yield held
+
+
 def num(v, dp: int = 2) -> str:
     if missing(v):
         return DASH

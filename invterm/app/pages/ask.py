@@ -11,6 +11,7 @@ from invterm.advisor import core as A
 from invterm.app import ui
 from invterm.app.common import data, db, page_title
 from invterm.app.navigation import CODE_FOR_MODULE, PAGE_CODES
+from invterm.app.theme import no_images, no_images_stream
 
 SUGGESTED = ["How is my portfolio positioned for the market right now?",
              "What is the single biggest risk in my portfolio, and what would you do about it?",
@@ -105,7 +106,14 @@ def _answer(question: str) -> bool:
                 else:
                     content = question
             send = msgs + [{"role": "user", "content": content}]
-            st.write_stream(A.stream_answer(send, effort, None, box))
+            reply = A.stream_answer(send, effort, None, box)
+            try:
+                st.write_stream(no_images_stream(reply))
+            finally:
+                reply.close()
+                if box.get("partial") and "answer" not in box:  # stopped half-way: still billed, so still counted
+                    with db() as s:
+                        A.record_usage(s, box["partial"])
         except A.AdvisorError as exc:
             st.warning(str(exc))
             return False
@@ -152,7 +160,7 @@ def render():
                         + "You place any trades yourself in Revolut.</div>", unsafe_allow_html=True)
         for role, text, note in view:
             with st.chat_message(role):
-                st.markdown(text)
+                st.markdown(no_images(text))
                 if note:
                     st.caption(note)
         pending = st.session_state.pop("ask_pending", None)

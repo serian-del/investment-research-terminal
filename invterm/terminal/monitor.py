@@ -4,6 +4,8 @@ time and marked stale)."""
 from __future__ import annotations
 
 import hashlib
+import logging
+import threading
 from datetime import datetime, timedelta, timezone
 from typing import Callable
 
@@ -14,6 +16,8 @@ from sqlalchemy.orm import Session
 from invterm.config import get_settings
 from invterm.db import models as m
 from invterm.terminal.universe import coverage, lookthrough, monitor_config, peers_for
+
+log = logging.getLogger(__name__)
 
 Fetcher = Callable[[list[str]], tuple[dict[str, dict], list[str]]]
 STALE_AFTER = timedelta(minutes=30)
@@ -141,6 +145,34 @@ def get_board(s: Session, held: list[str], max_age: timedelta = timedelta(minute
     if snap is None:
         return pd.DataFrame(), None, True, errors
     return pd.DataFrame(snap.rows), _aware(snap.taken_at), _age(snap) > STALE_AFTER, errors
+
+
+_refreshing = threading.Lock()
+
+
+def refresh_in_background(engine, held: list[str]) -> bool:
+    """Fetch a new board on its own thread and store it, so a page can draw the stored one meanwhile.
+    One fetch at a time: False when one is already running."""
+    if not _refreshing.acquire(blocking=False):
+        return False
+
+    def run():
+        from invterm.db.session import session_scope
+
+        try:
+            with session_scope(engine) as s:
+                refresh_monitor(s, held)
+        except Exception as exc:  # noqa: BLE001 - the stored board stays on screen with its time
+            log.warning("market board refresh failed: %s", type(exc).__name__)
+        finally:
+            _refreshing.release()
+
+    try:
+        threading.Thread(target=run, name="invterm-board", daemon=True).start()
+    except RuntimeError:
+        _refreshing.release()
+        return False
+    return True
 
 
 def _aware(dt: datetime) -> datetime:

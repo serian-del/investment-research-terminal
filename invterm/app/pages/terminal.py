@@ -17,6 +17,7 @@ from sqlalchemy import select
 
 from invterm.app import ui
 from invterm.app.common import data, db
+from invterm.app.theme import no_images
 from invterm.config import get_settings
 from invterm.db import models as m
 from invterm.providers.markets import market_status
@@ -81,9 +82,11 @@ def _local(ts) -> str:
 
 
 # --------------------------------------------------------------------------- data loading
-def _load(max_age_min: float = 0.5) -> dict:
+def _load(max_age_min: float = 0.5, live: bool = False) -> dict:
+    """Portfolio and market board. With `live` on, the page redraws every 30 seconds, so a board stored in the last
+    half hour is shown at once and the new prices are fetched behind it, ready for the next redraw."""
     from invterm.portfolio.valuation import value_portfolio
-    from invterm.terminal.monitor import get_board
+    from invterm.terminal.monitor import STALE_AFTER, get_board, refresh_in_background
 
     with data() as (s, ds):
         ds.quote_max_age = 1.0  # as live as the free feed allows
@@ -92,7 +95,12 @@ def _load(max_age_min: float = 0.5) -> dict:
         st.session_state["_held"] = held
         now = datetime.now(timezone.utc)
         weekend = now.weekday() == 5 or (now.weekday() == 6 and now.hour < 21)  # futures and FX reopen Sunday night
-        board, taken, stale, errors = get_board(s, held, timedelta(minutes=10 if weekend else max_age_min))
+        wanted = timedelta(minutes=10 if weekend else max_age_min)
+        behind = live and not get_settings().offline
+        board, taken, stale, errors = get_board(s, held, max(wanted, STALE_AFTER) if behind else wanted)
+        engine = s.get_bind()
+    if behind and taken is not None and datetime.now(timezone.utc) - taken > wanted:
+        refresh_in_background(engine, held)
     return {"v": v, "held": held, "board": board, "taken": taken, "stale": stale, "errors": errors}
 
 
@@ -197,7 +205,7 @@ def tape(d: dict, holdings: bool = True):
 
 
 def live_header(max_age: float):
-    d = _load(max_age)
+    d = _load(max_age, live=st.session_state.get("term_live", True))
     st.session_state["_term_data"] = d
     top_bar(d)
     tape(d)
@@ -232,7 +240,7 @@ def heat(board, group, key, names=False, height="auto"):
 
 
 def live_panels(max_age: float):
-    d = _load(max_age)
+    d = _load(max_age, live=st.session_state.get("term_live", True))
     st.session_state["_term_data"] = d
     v = d["v"]
     c1, c2 = st.columns([1.45, 1])
@@ -685,7 +693,7 @@ def _brief_view():
         md, path = r["markdown"], r["path"]
     if md:
         c2.caption(f"Saved at {path}")
-        st.markdown(md)
+        st.markdown(no_images(md))
     else:
         st.info("No brief yet. It is built every weekday at 09:00 once the schedule is installed, or press the button.")
 

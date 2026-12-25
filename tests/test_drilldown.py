@@ -83,7 +83,12 @@ def test_period_view_ends_at_the_live_value_and_adds_up(held, ds):
     assert text.startswith("What you hold today is ") and "S&P 500" in text and f"{d.start:%d %b %Y}" in text
 
 
-def test_period_view_for_one_account(held, ds):
+def test_period_view_for_one_account(held, settings):
+    from invterm.providers.sample import SampleProvider
+    from invterm.providers.service import DataService
+
+    p = SampleProvider()  # prices up to today: the one-week view needs some from the last few weeks
+    ds = DataService(held, [p], [p], [p], [], settings)
     v = value_portfolio(held, ds)
     d = dd.build_drill(held, ds, v, "1M", ISA)
     assert d.ok and list(d.values.columns) == ["MSFT", "VOD.L"] and d.cash == 250.0

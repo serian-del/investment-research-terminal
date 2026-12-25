@@ -24,8 +24,8 @@ IMPORTANT_WORDS = ("guidance", "profit warning", "downgrade", "upgrade", "acquis
 def _store_articles(s: Session, arts) -> int:
     n = 0
     for a in arts:
-        if not a.url or not a.title:
-            continue
+        if not a.title or not str(a.url or "").lower().startswith(("https://", "http://")):
+            continue  # web links only: a feed must not be able to put any other kind of link on a button
         st = sqlite_insert(m.NewsItem).values(
             ticker=a.ticker, title=a.title[:500], url=a.url[:1000], publisher=(a.publisher or "")[:120] or None,
             published_at=a.published_at, retrieved_at=datetime.now(timezone.utc), category=a.category,

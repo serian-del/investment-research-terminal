@@ -110,6 +110,17 @@ def usage_from(message) -> dict:
             "cache_write": g("cache_creation_input_tokens")}
 
 
+def usage_so_far(stream, text: str) -> dict:
+    """Tokens of an answer that was cut off. The input count is known from the start; the output is estimated from
+    the text at about three characters a token (the exact figure only comes with the end of the answer)."""
+    try:
+        usage = usage_from(stream.current_message_snapshot)
+    except Exception:  # noqa: BLE001 - nothing had arrived yet
+        return {}
+    usage["output"] = max(usage["output"], len(text) // 3)
+    return usage
+
+
 def month_key(d: date | None = None) -> str:
     return (d or date.today()).strftime("%Y-%m")
 
@@ -417,9 +428,13 @@ def stream_answer(messages: list[dict], effort: str = "medium", client=None,
     def run(open_stream) -> Iterator[str]:
         chunks: list[str] = []
         with open_stream() as stream:
-            for text in stream.text_stream:
-                chunks.append(text)
-                yield text
+            try:
+                for text in stream.text_stream:
+                    chunks.append(text)
+                    yield text
+            except BaseException:  # the page was left, or the line dropped: what was written so far is still billed
+                result["partial"] = usage_so_far(stream, "".join(chunks))
+                raise
             final = stream.get_final_message()
         usage = usage_from(final)
         refused = getattr(final, "stop_reason", None) == "refusal"
@@ -476,9 +491,15 @@ def ask(s: Session, ds, question: str, history: list[dict] | None = None, page: 
     msgs.append({"role": "user", "content": question if msgs
                  else first_message(build_context(s, ds, page, focus), question)})
     box: dict = {}
-    for t in stream_answer(msgs, config(s)["effort"], client, box):
-        if on_text:
-            on_text(t)
+    try:
+        for t in stream_answer(msgs, config(s)["effort"], client, box):
+            if on_text:
+                on_text(t)
+    except BaseException:
+        if box.get("partial"):  # stopped half-way: still billed, so still counted
+            record_usage(s, box["partial"])
+            s.commit()
+        raise
     ans: Answer = box["answer"]
     record_usage(s, ans.usage)
     return ans
