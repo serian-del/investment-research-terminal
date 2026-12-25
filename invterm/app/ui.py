@@ -20,7 +20,8 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from invterm.app.theme import (  # noqa: F401 - re-exported: pages take colours and formats from `ui`
-    AMBER, AMBER2, BG, DASH, DOWN, GRID, INFO, MONO, MUTED, PANEL, PANEL2, SERIES, TEXT, UP, big, esc, missing, num,
+    AMBER, AMBER2, BG, DASH, DOWN, GRID, INFO, MONO, MUTED, PANEL, PANEL2, SERIES, TEXT, UP, big, esc, missing,
+    no_images, num,
 )
 
 CSS = f"""
@@ -926,7 +927,7 @@ def _overview(ticker, inf, q):
         summary = inf.get("longBusinessSummary")
         if summary:
             st.markdown("**About**")
-            st.caption(summary[:900] + ("…" if len(summary) > 900 else ""))
+            st.caption(no_images(summary[:900]) + ("…" if len(summary) > 900 else ""))
         fh = _load(("fundh", ticker), lambda: sec.fund_holdings(ticker), "The fund's holdings", default=pd.DataFrame())
         if len(fh):
             st.markdown("**Top holdings of this fund**")
@@ -1443,7 +1444,7 @@ def news_dialog(row: dict):
     if row.get("why"):
         st.markdown(f'<div class="am" style="margin:4px 0">{esc(row["why"])}</div>', unsafe_allow_html=True)
     if row.get("summary"):
-        st.write(row["summary"])
+        st.markdown(no_images(row["summary"]))
     c1, c2 = st.columns(2)
     if row.get("url"):
         c1.link_button("Open the full article / filing", row["url"], width="stretch")

@@ -5,6 +5,7 @@ logs and reports may show.
 """
 from __future__ import annotations
 
+import os
 from functools import lru_cache
 from pathlib import Path
 
@@ -86,6 +87,16 @@ class Settings(BaseSettings):
     def ensure_dirs(self) -> None:
         for d in (self.data_dir, self.backup_dir, self.reports_dir, self.uploads_dir, self.statement_inbox):
             d.mkdir(parents=True, exist_ok=True)
+        try:  # holdings, statements and backups: for this user account only
+            if self.data_dir.stat().st_mode & 0o077:
+                self.data_dir.chmod(0o700)
+        except OSError:
+            pass
+
+    @classmethod
+    def secret_env_names(cls) -> set[str]:
+        """The INVTERM_ variables that hold a key, token or password. They belong in .env and nowhere else."""
+        return {f"INVTERM_{k.upper()}" for k, f in cls.model_fields.items() if "SecretStr" in str(f.annotation)}
 
     def redacted(self) -> dict:
         out = {}
@@ -106,6 +117,15 @@ def reset_settings_cache() -> None:
     get_settings.cache_clear()
 
 
+def service_env() -> dict[str, str]:
+    """What a launchd job may carry in its file on disk: INVTERM_ settings without any secret, and PATH."""
+    secret = Settings.secret_env_names()
+    keep = {k: v for k, v in os.environ.items()
+            if k.startswith("INVTERM_") and k.upper() not in secret and "KEY" not in k.upper()}
+    keep["PATH"] = os.environ.get("PATH", "/usr/bin:/bin")
+    return keep
+
+
 def env_file() -> Path:
     """The .env the app reads: beside the code when run from a checkout, else in the working folder."""
     root = Path(__file__).resolve().parents[1]
@@ -121,10 +141,11 @@ def save_env(values: dict[str, str]) -> Path:
     env = env_file()
     names = tuple(f"{k}=" for k in values)
     lines = [ln for ln in (env.read_text().splitlines() if env.exists() else []) if not ln.startswith(names)]
-    env.write_text("\n".join(lines + [f"{k}={v}" for k, v in values.items()]) + "\n")
+    env.touch(mode=0o600)
     try:
-        env.chmod(0o600)
+        env.chmod(0o600)  # before the keys go in, not after
     except OSError:
         pass
+    env.write_text("\n".join(lines + [f"{k}={v}" for k, v in values.items()]) + "\n")
     reset_settings_cache()
     return env

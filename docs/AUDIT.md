@@ -94,3 +94,21 @@ and the main CLI commands run by hand. No page crashed and the full suite passed
 | A7 | yfinance printed raw "HTTP Error 404 … No fundamentals data found for VWRP.L" in the terminal and job logs | Sent to the log file | Fixed |
 | A8 | `invterm review` printed "score None HOLD (None)" for index funds | "(index fund: not scored)" | Fixed |
 | A9 | Earnings beat table showed "-0.0%"; a deprecated Streamlit option; two f-strings that only parse on Python 3.12+; unused imports | Tidied | Fixed |
+
+## Speed and security audit, 25 December 2026
+
+Every page timed against a large made-up database with live Yahoo prices. Tests are in
+`tests/test_audit_speed_security.py`.
+
+| # | Issue | Resolution | Status |
+|---|---|---|---|
+| V1 | The Markets page waited for a full download of about 80 prices on every 30-second refresh | A board stored in the last half hour is drawn at once and the new prices are fetched behind it | Fixed · `test_live_page_draws_the_stored_board_at_once` |
+| V2 | While an earnings calendar source was down, Markets and Calendar asked it again on every click | The failure is remembered for five minutes | Fixed · `test_a_source_that_is_down_is_not_asked_on_every_click` |
+| V3 | Energy page fetched its prices one after another | Fetched side by side | Fixed |
+| V4 | A Mac going to sleep stopped scheduled jobs half-way | `caffeinate` holds off idle sleep while a job runs (closing the lid still sleeps) | Improved · `test_job_keeps_the_mac_awake_only_while_it_runs` |
+| V5 | Remembered answers were never cleared while the app stayed open | Oldest dropped past 800 | Fixed · `test_answer_cache_does_not_grow_for_ever` |
+| W1 | Only names containing KEY were kept out of the scheduler's files | Every secret setting is left out | Fixed · `test_no_secret_setting_can_reach_a_launchd_file` |
+| W2 | A picture in a headline or an advisor answer loads by itself, and its address could carry private figures out | Shown as a plain link | Fixed · `test_pictures_in_outside_text_become_links` |
+| W3 | A news source could store a link that is not a web address | Only http and https links are stored | Fixed · `test_only_web_links_are_stored_from_feeds` |
+| W4 | Advisor answers stopped half-way were not counted towards the monthly cap | Counted (the output is estimated) | Fixed · `test_an_answer_stopped_half_way_still_counts_towards_the_cap` |
+| W5 | Data folder permissions were left to the system default; `.env` was locked down only after the keys were written | Both private to the user from the start | Fixed · `test_data_folder_and_env_file_are_private` |

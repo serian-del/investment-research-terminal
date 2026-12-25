@@ -313,9 +313,11 @@ def size(ticker: str, entry: float, stop: float, target: float = typer.Option(No
 def run_cmd(job: str, scheduled: bool = typer.Option(False, "--scheduled", help="Set by the scheduler"),
             scan_size: int = typer.Option(None, help="Daily scan slice size (default 40)")):
     """Run a job now: daily, weekly, monthly, morning or intraday."""
+    from invterm.jobs.awake import keep_awake
     from invterm.jobs.runner import run_job
 
-    res = run_job(job, "scheduled" if scheduled else "manual", scan_size=scan_size)
+    with keep_awake():
+        res = run_job(job, "scheduled" if scheduled else "manual", scan_size=scan_size)
     typer.echo(f"{job} ({res['trigger']}): {res['status']}")
     for n, r in res["steps"]:
         typer.echo(f"  {n}: {r}")
@@ -1020,22 +1022,13 @@ def map_setup(check: bool = typer.Option(False, "--check", help="Only test the m
 @app.command("advisor-key")
 def advisor_key():
     """Save your own Anthropic API key to .env (typed hidden), which switches the in-terminal advisor on."""
-    from invterm.config import reset_settings_cache
+    from invterm.config import save_env
 
     key = typer.prompt("Paste your Anthropic API key (it stays hidden), then press Enter", hide_input=True).strip()
     if not key.startswith("sk-ant-") or len(key) < 30:
         typer.echo("That does not look like an Anthropic key (they start with sk-ant-). Nothing was saved.")
         raise typer.Exit(1)
-    root = Path(__file__).resolve().parents[1]
-    env = (root / ".env") if (root / "pyproject.toml").exists() else Path(".env")
-    lines = [ln for ln in (env.read_text().splitlines() if env.exists() else [])
-             if not ln.startswith("INVTERM_ANTHROPIC_API_KEY=")]
-    env.write_text("\n".join(lines + [f"INVTERM_ANTHROPIC_API_KEY={key}"]) + "\n")
-    try:
-        env.chmod(0o600)
-    except OSError:
-        pass
-    reset_settings_cache()
+    save_env({"INVTERM_ANTHROPIC_API_KEY": key})
     typer.echo("Saved. Restart the app, then open ASK (or type ASK and a question in the command bar). "
                "Test it now with:  invterm ask \"How is my portfolio positioned?\"")
 

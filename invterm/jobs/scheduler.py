@@ -6,13 +6,14 @@ Times are local to the computer.
 """
 from __future__ import annotations
 
-import os
 import platform
 import plistlib
 import shutil
 import subprocess
 import sys
 from pathlib import Path
+
+from invterm.config import service_env
 
 LABEL = "com.invterm.{job}"
 # (job, launchd calendar spec, cron spec, description)
@@ -34,18 +35,12 @@ def _cli() -> list[str]:
     return [exe] if exe else [sys.executable, "-m", "invterm.cli"]
 
 
-def _env() -> dict:
-    keep = {k: v for k, v in os.environ.items() if k.startswith("INVTERM_") and "KEY" not in k}
-    keep["PATH"] = os.environ.get("PATH", "/usr/bin:/bin")
-    return keep  # API keys are read from the .env file, never written into the plist
-
-
 def launchd_plist(job: str, cal: list[dict], workdir: Path, logdir: Path) -> bytes:
     return plistlib.dumps({
         "Label": LABEL.format(job=job),
         "ProgramArguments": [*_cli(), "run", job, "--scheduled"],
         "WorkingDirectory": str(workdir),
-        "EnvironmentVariables": _env(),
+        "EnvironmentVariables": service_env(),  # secrets stay in .env, never in the plist
         "StartCalendarInterval": cal,
         "StandardOutPath": str(logdir / f"{job}.log"),
         "StandardErrorPath": str(logdir / f"{job}.err.log"),

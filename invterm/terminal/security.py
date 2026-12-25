@@ -14,18 +14,35 @@ import pandas as pd
 from invterm.config import get_settings
 
 _CACHE: dict = {}
+_CACHE_MAX = 800  # the app can stay open for weeks: past this many answers the oldest are dropped
 
 
-def ttl_cache(seconds: int):
+def _remember(key, val, failed: bool = False) -> None:
+    _CACHE[key] = (time.time(), val, failed)
+    if len(_CACHE) > _CACHE_MAX:
+        for k, _ in sorted(list(_CACHE.items()), key=lambda kv: kv[1][0])[:_CACHE_MAX // 4]:
+            _CACHE.pop(k, None)
+
+
+def ttl_cache(seconds: int, failure_seconds: int = 0):
+    """Keep an answer for `seconds`. A call that raises is not kept, unless `failure_seconds` is given: then the
+    same error is raised again for that long, so a source that is down costs one wait and not one per click."""
     def deco(fn):
         @wraps(fn)
         def wrapper(*args, **kwargs):
             key = (fn.__name__, args, tuple(sorted(kwargs.items())))
             hit = _CACHE.get(key)
-            if hit and time.time() - hit[0] < seconds:
+            if hit and time.time() - hit[0] < (failure_seconds if hit[2] else seconds):
+                if hit[2]:
+                    raise RuntimeError(hit[1])
                 return hit[1]
-            val = fn(*args, **kwargs)
-            _CACHE[key] = (time.time(), val)
+            try:
+                val = fn(*args, **kwargs)
+            except Exception as exc:
+                if failure_seconds:
+                    _remember(key, f"{type(exc).__name__}: {exc}", failed=True)
+                raise
+            _remember(key, val)
             return val
         return wrapper
     return deco

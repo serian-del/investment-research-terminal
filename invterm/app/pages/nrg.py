@@ -1,6 +1,8 @@
 """NRG · Energy: oil and gas prices month by month into the future, and the weather that drives demand."""
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
+
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
@@ -16,9 +18,10 @@ VIEWS = ["Futures curves", "Weather and demand"]
 def _spot_board():
     from invterm.terminal import security as sec
 
+    with ThreadPoolExecutor(max_workers=len(N.SPOT)) as pool:  # side by side: one wait, not one per market
+        quotes = list(pool.map(sec.live_quote, N.SPOT.values()))
     rows = []
-    for name, sym in N.SPOT.items():
-        q = sec.live_quote(sym)
+    for (name, sym), q in zip(N.SPOT.items(), quotes):
         px, prev = q.get("price"), q.get("prev")
         rows.append({"Market": name, "Ticker": sym, "Last": px,
                      "Day %": (px / prev - 1) * 100 if px and prev else None,

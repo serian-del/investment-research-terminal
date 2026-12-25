@@ -91,10 +91,10 @@ def parse_yahoo_earnings(df: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows, columns=EARNINGS_COLUMNS)
 
 
-@ttl_cache(3 * 3600)
+@ttl_cache(3 * 3600, failure_seconds=300)
 def _yahoo_span(start: date, end: date) -> pd.DataFrame:
     """Every company Yahoo lists as reporting from `start` up to (not including) `end`. Raises if Yahoo does not
-    answer, so a failure is not kept in the cache."""
+    answer; a failure is only remembered for five minutes."""
     import yfinance as yf
 
     cal = yf.Calendars(start=start.isoformat(), end=end.isoformat())
@@ -114,9 +114,9 @@ def _yahoo_span(start: date, end: date) -> pd.DataFrame:
     return parse_yahoo_earnings(pd.concat(frames) if frames else None)
 
 
-@ttl_cache(3 * 3600)
+@ttl_cache(3 * 3600, failure_seconds=300)
 def _earnings_day(day: date) -> pd.DataFrame:
-    """Nasdaq's list for one day. Raises if Nasdaq does not answer, so a failure is not kept in the cache."""
+    """Nasdaq's list for one day. Raises if Nasdaq does not answer; a failure is only remembered for five minutes."""
     raw = nasdaq_json("https://api.nasdaq.com/api/calendar/earnings", {"date": day.isoformat()})
     if not isinstance(raw, dict):
         raise ValueError("Nasdaq's earnings calendar sent something unexpected")

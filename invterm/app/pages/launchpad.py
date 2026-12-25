@@ -208,7 +208,7 @@ def more_panel(d: dict):
 
 
 def live(max_age: float):
-    d = T._load(max_age)
+    d = T._load(max_age, live=st.session_state.get("mkt_live", True))
     st.session_state["_term_data"] = d
     T.top_bar(d, slim=True)
     T.tape(d, holdings=False)
