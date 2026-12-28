@@ -439,6 +439,9 @@ Performance Analytics has a **Strategy backtest (simulated)** section, and the C
 - **Monthly report card**: on the 1st, last month's return against the S&P 500 and the FTSE All-World is
   pushed to you and written into the monthly report. Months before your daily record began are labelled
   hypothetical (today's holdings, as if held then).
+- **All-time and period performance** (click a portfolio tile): built from your recorded purchases, so money you
+  add is never counted as a gain, against the same money put into each index on the same days. A trade that was
+  never recorded is estimated from the daily snapshots and listed under the chart until you import the statement.
 - **Tax**: UK capital gains for non-ISA accounts using HMRC share matching (same day, 30 days, Section 104),
   dividends against the allowance, and a Bed & ISA view. Planning estimates, not tax advice.
 - **Statement inbox** (Holdings & Import): save each Revolut statement into `var/inbox` (or `INVTERM_INBOX_DIR`).

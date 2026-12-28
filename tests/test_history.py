@@ -7,6 +7,7 @@ import pytest
 from invterm.db import models as m
 from invterm.portfolio import drilldown as dd
 from invterm.portfolio import history as hist
+from invterm.portfolio import performance as perf
 from invterm.portfolio.service import add_or_update_holding, record_buy
 from invterm.portfolio.valuation import value_portfolio
 
@@ -178,6 +179,72 @@ def test_a_shorter_period_starts_from_what_was_held(full):
     assert "more went in" in dd.headline(d)
     one = dd.build_drill(s, ds, v, "1M", ISA)
     assert one.actual and one.stats["put in £"] == 0 and "ISA is" in dd.headline(one)
+
+
+# --------------------------------------------------------------------------- trades that were never recorded
+def snapshot(s, n: int, shares: dict[str, float]):
+    acct = {"CSP1.L": ISA, "GOOGL": GIA, "AZN.L": ISA}
+    s.add(m.PortfolioSnapshot(snapshot_date=TODAY - pd.Timedelta(days=n), total_value_base=1000.0, cash_base=0.0,
+                              invested_base=1000.0, base_currency="GBP", data_quality={},
+                              detail={"holdings": [{"ticker": t, "account": acct[t], "shares": q, "value_base": 100.0 * q}
+                                                   for t, q in shares.items()]}))
+    s.flush()
+
+
+def test_an_unrecorded_purchase_is_estimated_and_never_counted_as_a_gain(held, ds):
+    hist.record_past_trade(held, "CSP1.L", 6.0, 95.0, "GBP", ISA, days_ago(200))
+    hist.record_past_trade(held, "GOOGL", 4.0, 150.0, "USD", GIA, days_ago(120), paid_base=480.0)
+    snapshot(held, 30, {"CSP1.L": 6.0, "GOOGL": 4.0})
+    snapshot(held, 20, {"CSP1.L": 10.0, "GOOGL": 4.0})             # four more, and nobody wrote it down
+    v = value_portfolio(held, ds)
+    d = dd.build_drill(held, ds, v, "MAX")
+    assert d.actual and d.start == TODAY - pd.Timedelta(days=200)
+    assert len(d.estimated) == 1 and d.estimated[0].startswith("CSP1.L: 4 shares bought around")
+    guess = d.trades[d.trades["estimated"]].iloc[0]
+    assert guess["date"] == TODAY - pd.Timedelta(days=20)
+    assert guess["price"] == pytest.approx((10 * 100 - 6 * 95) / 4)   # what makes the average come out right
+    assert d.stats["put in £"] == pytest.approx(1000.0 + 480.0)
+    assert d.stats["change £"] == pytest.approx(v.invested_base - 1480.0)
+    day = pd.Timestamp(TODAY - pd.Timedelta(days=20))
+    for name, line in d.bench.items():                                # the index gets the same money the same day
+        step = line.loc[day] - line[line.index < day].iloc[-1]
+        assert step == pytest.approx(1000 - 6 * 95, rel=0.2), name
+
+
+def test_a_purchase_since_the_last_snapshot_counts_from_today(held, ds):
+    hist.record_past_trade(held, "CSP1.L", 6.0, 95.0, "GBP", ISA, days_ago(200))
+    snapshot(held, 3, {"CSP1.L": 6.0})
+    trades, said, ok = hist.fill_gaps(held)
+    assert ok and len(said) == 2 and set(trades[trades["source"] == hist.ESTIMATED]["date"]) == {TODAY}
+
+
+def test_an_unrecorded_sale_is_dated_by_the_snapshots(full):
+    s, ds, v = full
+    hist.record_past_trade(s, "AZN.L", 3.0, 100.0, "GBP", ISA, days_ago(100))
+    for n, azn in ((30, True), (20, True), (10, False)):
+        snapshot(s, n, {"CSP1.L": 10.0, "GOOGL": 4.0, **({"AZN.L": 3.0} if azn else {})})
+    rp = hist.replay(s, ds, v)
+    assert rp.sold == ["AZN.L"] and "AZN.L: 3 shares sold around" in rp.estimates[0]
+    assert rp.values["AZN.L"].iloc[-1] == 0.0
+    assert rp.flows["AZN.L"].loc[pd.Timestamp(TODAY - pd.Timedelta(days=10))] < 0
+
+
+def test_a_gap_older_than_the_first_snapshot_is_not_guessed(held, ds):
+    hist.record_past_trade(held, "CSP1.L", 6.0, 95.0, "GBP", ISA, days_ago(200))
+    snapshot(held, 30, {"CSP1.L": 10.0, "GOOGL": 4.0})
+    v = value_portfolio(held, ds)
+    assert hist.replay(held, ds, v) is None
+    d = dd.build_drill(held, ds, v, "MAX")
+    assert not d.actual and "what-if" in dd.headline(d)
+    assert (d.start - (TODAY - pd.Timedelta(days=200))).days >= -7    # no credit for years before anything was held
+
+
+def test_wrong_currency_and_wrong_unit_bars_are_left_out():
+    idx = pd.date_range("2026-01-01", periods=7)
+    close = [0.05, 0.05, 5.0, 5.1, 6.5, 5.1, 6.4]
+    vol = [9.0, 9.0, 9.0, 9.0, 0.0, 9.0, 9.0]                         # the 6.5 never traded; the 6.4 did
+    df = pd.DataFrame({k: close for k in ("open", "high", "low", "close")}, index=idx).assign(volume=vol)
+    assert list(perf.usable_bars(df)["close"]) == [5.0, 5.1, 5.1, 6.4]
 
 
 # --------------------------------------------------------------------------- a Revolut statement

@@ -1754,6 +1754,7 @@ def performance_figure(d, as_pct: bool = False, height: int = 380):
             by = tr[tr["type"] == typ].groupby("day")
             days = [x for x in by.groups if x in mine.index]
             words = ["<br>".join(f"{verb} {r['shares']:,.4g} {r['ticker']} for £{abs(r['in base']):,.2f}"
+                                 + (" (estimated)" if r.get("estimated") else "")
                                  for _, r in by.get_group(x).iterrows()) for x in days]
             if days:
                 fig.add_trace(go.Scatter(x=days, y=[float(mine.loc[x]) for x in days], name=name, mode="markers",
@@ -1871,6 +1872,10 @@ def portfolio_dialog(payload: dict):
         st.markdown(f'<div class="am" style="margin:.2rem 0 .1rem">{esc(dd.headline(d))}</div>', unsafe_allow_html=True)
         st.plotly_chart(performance_figure(d, unit == "%"), width="stretch", key=f"pfd_chart_{scope}_{rng}_{unit}",
                         config={"displayModeBar": False})
+        if d.estimated:
+            st.caption("Some trades were never recorded, so these are estimated from the daily snapshots: "
+                       + "; ".join(d.estimated) + ". Add your Revolut statement under Holdings & Import, Buy history, "
+                       "to make the figures exact.")
         stx = d.stats
         m = st.columns(4)
         if d.actual:
