@@ -53,7 +53,7 @@ The full list is in [docs/AUDIT.md](docs/AUDIT.md).
 
 ## How it was built
 
-I designed the tool, chose the financial methods and tested the results against real figures, using AI (Claude) to write most of the code. I also set the risk limits and the safety rules: no trading, no broker logins, no invented numbers. I compared it with my own portfolio and Revolut's own figures, found where they disagreed, and worked out why.
+I set the rules: which financial methods to use, how much risk is too much, and no trading, no broker logins and no invented numbers. AI (Claude) wrote most of the code. I checked the results against my own portfolio and Revolut's own figures, found where they disagreed, and worked out why.
 
 Python, with a Streamlit interface and a SQLite database. About 44,000 lines of code and 700 automated tests.
 
