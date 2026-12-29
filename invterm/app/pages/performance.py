@@ -275,11 +275,9 @@ def _report_card(v):
     _card_tile(c[1], card.last_complete(), card.base)
     if card.since_start is not None and card.since_start.you is not None:
         _card_tile(c[2], card.since_start, card.base)
-        gaps = [(n, rc.money_gap(v.total_base, card.since_start.you, b)) for n, b in card.since_start.benchmarks.items()]
-        gaps = [(n, g) for n, g in gaps if g is not None]
-        if gaps:
-            c[2].caption("Against the same money in each fund, roughly: " + "; ".join(
-                f"{n} {'+' if g >= 0 else '-'}£{abs(g):,.2f}" for n, g in gaps) + ".")
+        if card.gaps:
+            c[2].caption("Against the same money put into each fund on the same days: " + "; ".join(
+                f"{n} {'+' if g >= 0 else '-'}£{abs(g):,.2f}" for n, g in card.gaps.items()) + ".")
     else:
         c[2].markdown("**Since your record started**")
         c[2].caption("Your actual record begins with the first daily snapshot. The daily job records one each "

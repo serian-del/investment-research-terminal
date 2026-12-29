@@ -66,6 +66,7 @@ class ReportCard:
     first_record: date | None
     notes: list[str]
     base: str = "GBP"
+    gaps: dict[str, float] = field(default_factory=dict)   # since the record began: £ ahead of the same money there
 
     @property
     def latest(self) -> CardRow | None:
@@ -109,6 +110,7 @@ def benchmark_levels(ds, start: date, base: str = "GBP") -> tuple[dict[str, pd.S
         if df is None or df.empty:
             notes.append(f"{name}: no data")
             continue
+        df = perf.usable_bars(df)
         level = df["adj_close"].fillna(df["close"])
         in_base, how = perf.to_base_series(ds, level, (prov.currency if prov else None) or b["currency"], base)
         if in_base is None:
@@ -183,6 +185,7 @@ def attribution(v, ds, start: date, end: date) -> pd.DataFrame:
             continue
         if df is None or df.empty:
             continue
+        df = perf.usable_bars(df)
         level = df["adj_close"].fillna(df["close"])
         in_base, _ = perf.to_base_series(ds, level, (prov.currency if prov else None) or r["currency"], v.base_currency)
         if in_base is None:
@@ -219,10 +222,16 @@ def build_report_card(s, ds, v, months: int = 6, today: date | None = None) -> R
         if len(hypo):
             hypo.index = pd.to_datetime(hypo.index)
     rows = [_row(label, a, b, actual, hypo, bench) for label, a, b in windows]
-    since = None
+    since, gaps = None, {}
     if first is not None and len(actual) >= 2:
         since = _row("Since your record started", first, today, actual, hypo, bench)
         since.note = f"from {first:%d %b %Y}"
+        snaps = perf.snapshot_series(s)["total"]
+        snaps.index = pd.to_datetime(list(snaps.index))
+        for n, lv in bench.items():
+            gap = money_gap(snaps, actual, lv)
+            if gap is not None:
+                gaps[n] = gap
     latest = rows[-1]
     attr = attribution(v, ds, latest.start, latest.end) if v.total_base else pd.DataFrame()
     if any(r.basis == "hypothetical" for r in rows):
@@ -231,19 +240,26 @@ def build_report_card(s, ds, v, months: int = 6, today: date | None = None) -> R
     notes.append(f"All figures in {v.base_currency}, with dividends reinvested. S&P 500 is measured with the "
                  "iShares S&P 500 fund (CSP1) and FTSE All-World with the Vanguard FTSE All-World fund (VWRP): real "
                  "London-listed funds, after their fees.")
-    return ReportCard(rows, since, attr, first, notes, v.base_currency)
+    return ReportCard(rows, since, attr, first, notes, v.base_currency, gaps)
 
 
 def _pct(x: float | None) -> str:
     return "n/a" if x is None else f"{x * 100:+.1f}%"
 
 
-def money_gap(total: float, you: float | None, bench: float | None) -> float | None:
-    """Roughly how much more (+) or less (-) the portfolio is worth than if it had earned the benchmark's
-    return over the same period. Ignores the timing of money paid in."""
-    if you is None or bench is None or you <= -1:
+def money_gap(values: pd.Series, actual: pd.Series, bench: pd.Series) -> float | None:
+    """How much more (+) or less (-) the portfolio is worth than if the same money had gone into the benchmark
+    on the same days. `values` is the recorded value and `actual` the return level by day; whatever change in
+    value the return does not explain is money paid in or taken out."""
+    from invterm.portfolio.history import same_money_in
+
+    values = values.reindex(actual.index).dropna()
+    if len(values) < 2 or bench is None or not len(bench):
         return None
-    return total - total / (1 + you) * (1 + bench)
+    growth = (actual / actual.shift(1)).reindex(values.index)
+    flow = (values - values.shift(1) * growth).fillna(0.0)
+    worth = same_money_in(bench, flow, float(values.iloc[0]))
+    return float(values.iloc[-1] - worth.iloc[-1])
 
 
 def summary_line(row: CardRow | None) -> str:

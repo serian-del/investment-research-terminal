@@ -1,9 +1,10 @@
 """The detail behind the portfolio tiles: how the value moved over a period, what moved it, how it compares
 with the market, and what each account and holding has made since it was bought.
 
-The period view follows the shares held today back through time (dividends included, each day's own exchange
-rate), ending at the live value the tiles show. It does not replay buying and selling, so it is labelled as
-"today's holdings over the period"; the values the app actually recorded each day are returned alongside.
+The period view replays the recorded purchases and sales, so money added is never counted as a gain, and puts
+the same money into each benchmark on the same days. Unrecorded trades are estimated from the daily snapshots
+and listed. Only if that is impossible does it follow the shares held today back through time instead: a
+what-if, labelled as one, that never starts before the first day anything is known to have been held.
 """
 from __future__ import annotations
 
@@ -139,6 +140,7 @@ class Drill:
     bench_pct: dict[str, pd.Series] = field(default_factory=dict)
     put_in: pd.Series = field(default_factory=lambda: pd.Series(dtype=float))     # ACTUAL: money put in so far
     trades: pd.DataFrame = field(default_factory=pd.DataFrame)                    # ACTUAL: the trades in the period
+    estimated: list[str] = field(default_factory=list)  # ACTUAL: trades never recorded, so estimated
     missing: list[str] = field(default_factory=list)   # which holdings lack purchase history (when not ACTUAL)
 
     @property
@@ -167,6 +169,7 @@ def holding_values(v, ds, start: date, account: str | None = None) -> tuple[pd.D
         if df is None or not len(df):
             notes.append(f"{r['ticker']}: no price history")
             continue
+        df = perf.usable_bars(df)
         level = df["adj_close"].fillna(df["close"])
         level = level / level.iloc[-1] * float(df["close"].iloc[-1])  # anchored to the latest actual close
         in_base, how = perf.to_base_series(ds, level, (prov.currency if prov else None) or r["currency"],
@@ -229,6 +232,9 @@ def build_drill(s, ds, v, rng: str = "1M", account: str | None = None, today: da
         if rp is not None:
             return _actual_drill(s, ds, v, rp, rng, scope, start, today)
     missing = [c.text for c in hist.coverage(s, None if scope == WHOLE else scope) if not c.complete]
+    since = hist.held_since(s, None if scope == WHOLE else scope)
+    if since and start < since < today:   # nothing was held before then, so there was nothing to gain
+        start = since
     vals, notes = holding_values(v, ds, start, None if scope == WHOLE else scope)
     cash = float(v.cash_base or 0.0) if scope == WHOLE else account_cash(s, v).get(scope, 0.0)
     d = Drill(scope, rng, start, today, pd.DataFrame(), pd.Series(dtype=float), cash, notes=notes, missing=missing)
@@ -286,7 +292,8 @@ def _actual_drill(s, ds, v, rp, rng: str, scope: str, start: date, today: date) 
     total, flow = vals.sum(axis=1), flows.sum(axis=1)
     opening = 0.0 if fresh else float(total.iloc[0])
     cash = float(v.cash_base or 0.0) if scope == WHOLE else account_cash(s, v).get(scope, 0.0)
-    d = Drill(scope, rng, vals.index[0].date(), today, vals, total, cash, notes=list(rp.notes), mode=ACTUAL)
+    d = Drill(scope, rng, vals.index[0].date(), today, vals, total, cash, notes=list(rp.notes), mode=ACTUAL,
+              estimated=list(rp.estimates))
     if len(total) < 2:
         return d
     twr = hist.time_weighted(total, flow)
@@ -372,4 +379,4 @@ def headline(d: Drill) -> str:
         gap = x["gap (pp)"]
         line += (f", {abs(gap):.1f} points {'ahead of' if gap >= 0 else 'behind'} the {name} ({x['return %']:+.1f}%)"
                  if abs(gap) >= 0.05 else f", level with the {name} ({x['return %']:+.1f}%)")
-    return line + "."
+    return line + ". This is a what-if, as if you had held all of it throughout, not what you made."

@@ -47,6 +47,24 @@ def take_snapshot(s: Session, v: PortfolioValuation, on: date | None = None) -> 
     return row
 
 
+def usable_bars(df: pd.DataFrame | None) -> pd.DataFrame | None:
+    """Price bars without the two faults the free sources have for London funds: a day with no trading whose
+    single price is in the wrong currency (it is dropped when the next bar is back where it was), and early
+    bars in another unit altogether (everything before a twenty-fold jump is dropped)."""
+    if df is None or len(df) < 2:
+        return df
+    c = df["close"].astype(float)
+    prev, nxt = c.shift(1), c.shift(-1)
+    if {"open", "high", "low", "volume"} <= set(df.columns):
+        flat = (df["high"] == df["low"]) & (df["open"] == df["close"]) & (df["volume"].fillna(0) == 0)
+        back = nxt.isna() | ((nxt / prev - 1).abs() < 0.10)
+        df = df[~(flat & back & ((c / prev - 1).abs() > 0.15))]
+        c = df["close"].astype(float)
+    jump = c / c.shift(1)
+    broken = jump[(jump > 20) | (jump < 0.05)]
+    return df[df.index >= broken.index[-1]] if len(broken) else df
+
+
 def update_benchmarks(s: Session, ds, start: date | None = None, base: str = "GBP") -> dict[str, str]:
     """Store each benchmark's daily level, in its own currency and converted to `base` at each day's
     own exchange rate, so a GBP portfolio is compared like for like."""
@@ -61,6 +79,7 @@ def update_benchmarks(s: Session, ds, start: date | None = None, base: str = "GB
         if df.empty:
             out[name] = f"no data ({'; '.join(errs)})"
             continue
+        df = usable_bars(df)
         ccy = (prov.currency if prov else None) or b["currency"]
         level = df["adj_close"].fillna(df["close"])
         in_base, how = to_base_series(ds, level, ccy, base)
@@ -248,6 +267,7 @@ def current_holdings_backtest(v: PortfolioValuation, ds, days: int = 365) -> pd.
             continue
         if not len(df):
             continue
+        df = usable_bars(df)
         level = df["adj_close"].fillna(df["close"])
         level = level / level.iloc[-1] * float(df["close"].iloc[-1])  # anchored to today's actual price
         ccy = (prov.currency if prov else None) or r["currency"]
@@ -274,18 +294,30 @@ def portfolio_track(s: Session) -> tuple[pd.Series, str, list[str]]:
 
 def benchmark_comparison(s: Session, ds, v: PortfolioValuation, days: int = 365) -> pd.DataFrame:
     """Table of period returns: portfolio (actual TWR if enough snapshots exist, else
-    current-holdings backtest, labelled) vs each benchmark, all in the base currency."""
+    current-holdings backtest, labelled) vs each benchmark, all in the base currency.
+    "Since start" runs from the same day in every row: the first day of the portfolio's own line."""
     rows = {}
+    began = None
     twr, label, _ = portfolio_track(s)
     if len(twr) + 1 >= MIN_SNAPSHOTS:
         level = pd.concat([pd.Series([1.0], index=[pd.Timestamp(twr.index[0]) - pd.Timedelta(days=1)]),
                            pd.Series((1 + twr).to_numpy(), index=pd.to_datetime(twr.index))])
         rows[label] = period_returns(level)
+        first = s.scalars(select(m.PortfolioSnapshot).order_by(m.PortfolioSnapshot.snapshot_date)).all()
+        began = next((r.snapshot_date for r in first if r.total_value_base
+                      and not (r.data_quality or {}).get("sample_data")), None)
     else:
         bt = current_holdings_backtest(v, ds, days)
         if len(bt):
             rows["Current holdings (hypothetical, held 1y)"] = period_returns(bt)
-    bf = benchmark_frame(s, date.today() - timedelta(days=days + 10))
+            began = pd.Timestamp(bt.index[0]).date()
+    since = date.today() - timedelta(days=days + 10)
+    bf = benchmark_frame(s, min(since, began - timedelta(days=10)) if began else since)
     for col in bf.columns:
-        rows[col + (" (local currency)" if col in bf.attrs.get("local", []) else "")] = period_returns(bf[col])
+        r = period_returns(bf[col])
+        if began and r:
+            lv = bf[col].dropna()
+            before = lv[[d <= began for d in lv.index]]
+            r["Since start"] = float(lv.iloc[-1] / (before.iloc[-1] if len(before) else lv.iloc[0]) - 1)
+        rows[col + (" (local currency)" if col in bf.attrs.get("local", []) else "")] = r
     return pd.DataFrame(rows).T

@@ -1,8 +1,9 @@
 """Your real buy history: the purchases recorded for each holding, whether they account for every share
 you hold, and the day-by-day replay built from them (what you held, what you had put in, what it was worth).
 
-A replay is only used when the recorded purchases add up to the shares held today. Otherwise the caller
-falls back to "today's holdings followed back in time" and says which holdings are missing history.
+Where a purchase or sale was never recorded, the daily snapshots show when the share count changed, so the
+gap is filled with an estimate and the result says so. Only when a gap cannot be dated does the caller fall
+back to "today's holdings followed back in time".
 """
 from __future__ import annotations
 
@@ -196,6 +197,7 @@ class Replay:
     first: date | None = None
     notes: list[str] = field(default_factory=list)
     sold: list[str] = field(default_factory=list)   # positions bought and sold again, no longer held
+    estimates: list[str] = field(default_factory=list)   # trades that were never recorded and had to be estimated
 
     @property
     def total(self) -> pd.Series:
@@ -212,12 +214,116 @@ def _fx(ds, ccy: str, base: str, index: pd.DatetimeIndex) -> tuple[pd.Series | N
     return perf.to_base_series(ds, pd.Series(1.0, index=index), ccy, base)
 
 
-def closed_positions(s, account: str | None = None) -> tuple[list[tuple[str, str | None, pd.DataFrame]], list[str]]:
+ESTIMATED = "estimated"
+
+
+def _snapshot_shares(s) -> list[tuple[date, list[dict]]]:
+    """The holdings each daily snapshot recorded, oldest first (sample-price and empty ones left out)."""
+    rows = s.scalars(select(m.PortfolioSnapshot).order_by(m.PortfolioSnapshot.snapshot_date)).all()
+    return [(r.snapshot_date, r.detail["holdings"]) for r in rows
+            if (r.detail or {}).get("holdings") and not (r.data_quality or {}).get("sample_data")]
+
+
+def _shares_in(detail: list[dict], ticker: str, account: str | None) -> float:
+    """Shares of a holding in one snapshot. The oldest snapshots did not say which account."""
+    return sum(float(d.get("shares") or 0.0) for d in detail
+               if d["ticker"].upper() == ticker and (not d.get("account") or not account or d["account"] == account))
+
+
+def fill_gaps(s, account: str | None = None, today: date | None = None) -> tuple[pd.DataFrame, list[str], bool]:
+    """The recorded trades plus an estimate for each one that is missing: (trades, what was estimated in words,
+    whether every holding is now accounted for). A missing purchase is dated by the first snapshot that shows
+    the shares and priced so the holding's average comes out right; a missing sale is dated by the first
+    snapshot without them and priced at that day's close. A purchase older than the first snapshot has no
+    date to go by (unless the holding says when it was opened), so it is not guessed."""
+    from invterm.portfolio.service import active_holdings
+
+    today = today or date.today()
+    trades = trades_frame(s)
+    snaps = _snapshot_shares(s)
+    holdings = active_holdings(s)
+    count: dict[str, int] = {}
+    for h in holdings:
+        count[h.ticker] = count.get(h.ticker, 0) + 1
+    new, said, ok = [], [], True
+
+    def add(when, ticker, acct, qty, price, ccy):
+        new.append({"id": 0, "date": when, "ticker": ticker, "account": acct, "type": "BUY" if qty > 0 else "SELL",
+                    "quantity": qty, "price": price, "currency": ccy, "fees": 0.0, "source": ESTIMATED,
+                    "paid_fx": np.nan})
+        said.append(f"{ticker}: {abs(qty):,.4g} shares {'bought' if qty > 0 else 'sold'} around {when:%d %b %Y}"
+                    + (f" at {price:,.2f} {ccy}" if price == price else " at that day's price"))
+
+    for h in holdings:
+        if account and h.account != account:
+            continue
+        t = _for_holding(trades, h.ticker, h.account, count[h.ticker] > 1)
+        held, known = float(h.shares or 0.0), float(t["quantity"].sum()) if len(t) else 0.0
+        gap = held - known
+        if held <= 0 or abs(gap) <= max(1e-6, TOLERANCE * held):
+            continue
+        # how far the shares in each snapshot are from the trades recorded up to that day
+        off = [(d, _shares_in(det, h.ticker, h.account) - (float(t[t["date"] <= d]["quantity"].sum()) if len(t) else 0.0))
+               for d, det in snaps]
+        when = None
+        seen = next((i for i, (_, x) in enumerate(off) if x / gap >= 0.98), None)
+        if seen:
+            when = off[seen][0]
+        elif seen is None and off:
+            when = today                       # not in the last snapshot yet
+        if when is None and not len(t) and h.opened_at:
+            when = h.opened_at
+        price = np.nan
+        if gap > 0:
+            if not h.avg_price:
+                when = None
+            else:
+                price = float(h.avg_price)
+                if len(t) and (t["quantity"] > 0).all() and (t["currency"] == h.currency).all() and t["price"].notna().all():
+                    implied = (held * price - float((t["quantity"] * t["price"]).sum())) / gap
+                    if 0.5 * price < implied < 2 * price:
+                        price = implied
+        if when is None:
+            ok = False
+            continue
+        add(when, h.ticker, h.account, gap, price, h.currency)
+
+    held_now = {(h.ticker.upper(), h.account) for h in holdings}
+    for (tk, acct), g in trades.groupby(["ticker", trades["account"].fillna("")]) if len(trades) else []:
+        acct = acct or None
+        if (tk, acct) in held_now or (acct is None and tk in count) or (account and acct != account):
+            continue
+        left = float(g["quantity"].sum())
+        if left <= max(1e-6, TOLERANCE * float(g[g["quantity"] > 0]["quantity"].sum())):
+            continue
+        shown = [i for i, (_, det) in enumerate(snaps) if _shares_in(det, tk, acct) > 0]
+        if shown:                              # otherwise it was sold before the first snapshot: no date to go by
+            when = snaps[shown[-1] + 1][0] if shown[-1] + 1 < len(snaps) else today
+            add(when, tk, acct, -left, np.nan, g["currency"].iloc[0])
+    if new:
+        extra = pd.DataFrame(new)
+        trades = extra if not len(trades) else pd.concat([trades, extra], ignore_index=True)
+        trades = trades.sort_values("date", kind="stable").reset_index(drop=True)
+    return trades, said, ok
+
+
+def held_since(s, account: str | None = None) -> date | None:
+    """The earliest day anything in scope is known to have been held, from trades, holdings and snapshots."""
+    from invterm.portfolio.service import active_holdings
+
+    held = [h for h in active_holdings(s) if not account or h.account == account]
+    days = [h.opened_at for h in held if h.opened_at]
+    days += [c.first for c in coverage(s, account) if c.first]
+    days += [d for d, det in _snapshot_shares(s) if any(_shares_in(det, h.ticker.upper(), h.account) for h in held)][:1]
+    return min(days) if days else None
+
+
+def closed_positions(s, account: str | None = None, trades: pd.DataFrame | None = None) -> tuple[list[tuple[str, str | None, pd.DataFrame]], list[str]]:
     """Positions with recorded trades that are no longer held: (ticker, account, trades) for each one that was
     sold in full, and a note for any whose trades do not come back to zero."""
     from invterm.portfolio.service import active_holdings
 
-    trades = trades_frame(s)
+    trades = trades_frame(s) if trades is None else trades
     held = {(h.ticker.upper(), h.account) for h in active_holdings(s)}
     held_tickers = {t for t, _ in held}
     out, notes = [], []
@@ -239,18 +345,21 @@ def closed_positions(s, account: str | None = None) -> tuple[list[tuple[str, str
 
 def replay(s, ds, v, account: str | None = None, today: date | None = None) -> Replay | None:
     """Day-by-day value and money put in, from the first recorded purchase to today, for the whole portfolio
-    or one account. Positions bought and sold again are included. None when any holding in scope lacks a
-    full purchase history."""
+    or one account. Positions bought and sold again are included, and unrecorded trades are estimated where
+    the snapshots can date them (see `fill_gaps`). None when a holding in scope has a gap that cannot be."""
     today = today or date.today()
     cov = coverage(s, account)
-    if not cov or not all(c.complete for c in cov):
+    if not cov:
+        return None
+    trades, estimates, whole = fill_gaps(s, account, today)
+    if not whole:
         return None
     h = v.holdings if not account else v.holdings[v.holdings["account"] == account]
     if not len(h):
         return None
-    trades, divs = trades_frame(s), dividends_frame(s)
+    divs = dividends_frame(s)
     counts = v.holdings.groupby("ticker")["account"].nunique().to_dict()
-    gone, notes = closed_positions(s, account)
+    gone, notes = closed_positions(s, account, trades)
     positions = []
     for _, r in h.iterrows():
         if not r.get("fx_to_base") or r["value_base"] != r["value_base"]:
@@ -262,7 +371,7 @@ def replay(s, ds, v, account: str | None = None, today: date | None = None) -> R
     for tk, acct, g in gone:
         d = divs[(divs["ticker"] == tk) & (divs["account"].fillna("") == (acct or ""))]
         positions.append((tk, acct, g["currency"].dropna().iloc[0] if g["currency"].notna().any() else None, None, g, d))
-    first = min([c.first for c in cov] + [min(g["date"]) for _, _, g in gone])
+    first = min(min(t["date"]) for *_, t, _ in positions if len(t))
     values: dict[str, pd.Series] = {}
     flows: dict[str, pd.Series] = {}
     used, sold = [], []
@@ -271,6 +380,7 @@ def replay(s, ds, v, account: str | None = None, today: date | None = None) -> R
             df, prov, _ = ds.get_history(ticker, start=first - timedelta(days=10))
         except ProviderError:
             df = None
+        df = perf.usable_bars(df)
         if df is None or not len(df):
             if live is None:   # a sold position without prices: leave it out rather than lose the whole replay
                 notes.append(f"{ticker}: no price history, so this sold position is left out.")
@@ -310,7 +420,8 @@ def replay(s, ds, v, account: str | None = None, today: date | None = None) -> R
             money = (x.quantity * px + x.fees) * fx_then  # a fee adds to what a buy cost and trims what a sale paid
             flow.loc[d] += money
             used.append({"date": x.date, "ticker": ticker, "account": acct, "type": x.type,
-                         "shares": abs(x.quantity), "price": px, "currency": x.currency or ccy, "in base": money})
+                         "shares": abs(x.quantity), "price": px, "currency": x.currency or ccy, "in base": money,
+                         "estimated": x.source == ESTIMATED})
         for x in dv.itertuples():   # a dividend paid out as cash is money that came back to you
             fx_then = fx_on(pd.Timestamp(x.date), x.currency, x.paid_fx)
             if fx_then == fx_then:
@@ -324,7 +435,7 @@ def replay(s, ds, v, account: str | None = None, today: date | None = None) -> R
         flows[ticker] = flows[ticker].add(flow, fill_value=0) if ticker in flows else flow
     vals = pd.DataFrame(values).sort_index().ffill().fillna(0.0)
     fl = pd.DataFrame(flows).reindex(vals.index).fillna(0.0)
-    return Replay(vals, fl, pd.DataFrame(used).sort_values("date").reset_index(drop=True), first, notes, sold)
+    return Replay(vals, fl, pd.DataFrame(used).sort_values("date").reset_index(drop=True), first, notes, sold, estimates)
 
 
 def time_weighted(total: pd.Series, flow: pd.Series) -> pd.Series:

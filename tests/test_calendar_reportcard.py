@@ -126,8 +126,13 @@ def test_report_card_rows_and_verdicts():
     assert "December 2026 so far" in line and "you +2.0%" in line and "S&P 500 +2.0%" in line
     assert "hypothetical" in rc.summary_line(oct_)
     assert rc.summary_line(None).startswith("Report card: not enough data")
-    assert rc.money_gap(1020.0, 0.02, 0.00) == pytest.approx(20.0)
-    assert rc.money_gap(1000.0, None, 0.01) is None
+    idx = pd.date_range("2026-01-01", periods=3)
+    flat = pd.Series([1.0, 1.0, 1.0], index=idx)
+    level = pd.Series([1.0, 1.02, 1.02], index=idx)             # 2% on the first day, nothing after
+    assert rc.money_gap(pd.Series([1000.0, 1020.0, 1020.0], index=idx), level, flat) == pytest.approx(20.0)
+    # 5,000 added after the gain was made: still 20 ahead, not 2% of everything
+    assert rc.money_gap(pd.Series([1000.0, 1020.0, 6020.0], index=idx), level, flat) == pytest.approx(20.0)
+    assert rc.money_gap(pd.Series([1000.0], index=idx[:1]), level, flat) is None
     row = rc.CardRow("x", TODAY, TODAY, 0.010, "actual", {"A": 0.008, "B": 0.012})
     assert row.verdict == "in line"
     assert rc.CardRow("x", TODAY, TODAY, 0.03, "actual", {"A": 0.0, "B": 0.05}).verdict == "mixed"
